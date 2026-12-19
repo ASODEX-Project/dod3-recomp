@@ -62,6 +62,8 @@ extern "C" void dod3_mac_graphics_error(const char*);
 #include "install/scan.h"              /* --scan */
 #include "ui/ini.h"                    /* dod3.ini */
 #include "ui/overlay.h"                /* the in-game layer: the trophy pop-ups */
+#include "ui/home_overlay.h"           /* the Home overlay: pause while it is open */
+extern "C" void rsx_draw_engine_present_last(void);
 #include "rsx_warmup.h"                /* ps3recomp: the renderer's warm-up (DOD3_SHADER_WAIT) */
 extern "C" void rsx_draw_engine_present_blank(void);
 #include "kernel/achievements.h"       /* RecompLauncher's achievements */
@@ -339,7 +341,6 @@ extern "C" void rsx_draw_engine_present_buffer(uint32_t buffer_id);
 extern "C" uint32_t cellGcmGetCurrentDisplayBufferId(void);
 #ifdef __ANDROID__
 #include "os/android/touchpad/touchpad_bridge.h"
-extern "C" void rsx_draw_engine_present_last(void);
 #endif
 static void rsx_vulkan_present(void) { rsx_draw_engine_present_buffer(cellGcmGetCurrentDisplayBufferId()); }
 #define rsx_backend_init    rsx_vulkan_engine_init
@@ -1075,13 +1076,16 @@ static int unfocused_hold(uint64_t now_us)
     if (tp_paused == last_tp && now_us - last < 50000) return hold;
     last_tp = tp_paused;
 #else
-    if (now_us - last < 50000) return hold;
+    static int last_home;
+    const int home_paused = dod3_home_overlay_open() ? 1 : 0;
+    if (home_paused == last_home && now_us - last < 50000) return hold;
+    last_home = home_paused;
 #endif
     last = now_us;
 #ifdef __ANDROID__
-    const int want = tp_paused ? 2 : (window_focused() ? 0 : s_unfocused.load());
+    const int want = (tp_paused || dod3_home_overlay_open()) ? 2 : (window_focused() ? 0 : s_unfocused.load());
 #else
-    const int want = window_focused() ? 0 : s_unfocused.load();
+    const int want = dod3_home_overlay_open() ? 2 : (window_focused() ? 0 : s_unfocused.load());
 #endif
     if (want != hold) {
         static uint64_t paused_at, guest_at;
@@ -1104,7 +1108,7 @@ static int unfocused_hold(uint64_t now_us)
                     (now_us - paused_at) / 1e6, (ppu_timebase_now() - guest_at) * 1000.0 / 79800000.0);
         }
         fprintf(stderr, "[focus] %s\n",
-                want == 2   ? "out of focus: paused"
+                want == 2   ? (dod3_home_overlay_open() ? "Home overlay: paused" : "out of focus: paused")
                 : want == 1 ? "out of focus: muted"
                             : "running");
         hold = want;
@@ -2130,14 +2134,17 @@ static DWORD WINAPI frame_clock(LPVOID)
             adpf_reset_baseline();
 #endif
             if (rsx_ok && rsx_backend_pump() != 0) window_closed_exit();
+            if (rsx_ok && (
 #ifdef __ANDROID__
-            if (rsx_ok && tp_is_paused()) {
+                    tp_is_paused() ||
+#endif
+                    dod3_home_overlay_open())) {
+                /* keep presenting the last frame so the overlay can draw and take input */
                 rsx_draw_engine_present_last();
                 Sleep(16);
                 next_tick = dod3_now_us();   /* no burst of vblanks on the way back */
                 continue;
             }
-#endif
             Sleep(10);
             next_tick = dod3_now_us();   /* no burst of vblanks on the way back */
             continue;

@@ -854,6 +854,13 @@ Switch, the PlayStation 5 and Android have it on). All its keys and
 settings are in dod3.ini and in docs/FREECAM.md (in the project's
 repository).
 
+The Home overlay opens with the controller's PS / Guide button, or with the
+Home key (not Shift+Tab, which Steam uses). The game pauses while it is
+open. Circle / B, Esc, Home, PS / Guide, or Resume / Close Overlay close
+it. The overlay shows the clock, controller and battery, FPS, achievements,
+live cheats, controller remapping, and quick actions. Display and graphics
+settings stay in the game's own Settings menus.
+
 F6 is the photo mode: the same camera with a panel for the look of the
 picture (depth of field, bloom, colour, presets), Zero's pose and face,
 framing guides and a logo of your own. Tab shows and hides the panel; F6

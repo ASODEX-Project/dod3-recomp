@@ -53,6 +53,7 @@ bool png_rgba(const std::vector<uint8_t>& file, std::vector<uint8_t>* rgba, int*
 }
 #endif
 #include "ui/photomode_ui.h"
+#include "ui/home_overlay.h"
 #ifdef DOD3_PHOTOMODE_PANEL
 #define DOD3_OVERLAY_PHOTOMODE 1   /* the photo mode's panel: every layer, worked by the mouse or the pad */
 #endif
@@ -259,7 +260,7 @@ using namespace dod3setup::look;
  * descriptor pool's 64 less the font atlas's (overlay_vulkan.cpp); over
  * Direct3D 12 the heap's less a few for the atlas */
 #ifdef _WIN32
-constexpr int kSrvHeapSize = 160;   /* (Direct3D 12) the font atlas and every icon */
+constexpr int kSrvHeapSize = 256;   /* (Direct3D 12) the font atlas, toast icons and the Home overlay's trophy list */
 #endif
 bool g_vk;   /* the Vulkan layer is the one drawing (Windows has both) */
 size_t icons_max()
@@ -267,7 +268,7 @@ size_t icons_max()
 #ifdef _WIN32
     if (!g_vk) return kSrvHeapSize - 8;
 #endif
-    return 48;
+    return 96;
 }
 /* Over Vulkan, DOD3_VULKAN_LAYER=0 keeps the bar alone, and the layer goes
  * once it is over (dod3_overlay_install). */
@@ -663,6 +664,7 @@ std::atomic<uint64_t> g_live_at{ 0 };   /* the last frame the layer could have d
 struct Wants {
     bool photo = false, toast = false, dialog = false, shaders = false;
     Dod3SongPromptView song{};
+    bool home = false;
 #ifdef __ANDROID__
     bool pad = false;   /* the drawer's text, which the on-screen pad queued */
 #endif
@@ -737,13 +739,26 @@ bool overlay_wants(Wants* w)
     if (!g_bar_only && !g_failed) dod3_song_prompts_view(&w->song);
     w->shaders = dod3_warmup_bar_wanted();
     if (w->shaders) dod3_kbm_bar_poll();   /* Esc to skip, also before the game reads its pad */
+#ifdef DOD3_HOME_OVERLAY
+    if (!g_failed && !g_bar_only) dod3_home_overlay_poll();
+    w->home = !g_bar_only && !g_failed && dod3_home_overlay_open();
+#endif
     if (!w->toast && !w->photo && !g_perf && !w->dialog && !w->shaders && !w->song.show
+#ifdef DOD3_HOME_OVERLAY
+        && !w->home
+#endif
 #ifdef __ANDROID__
         && !w->pad
 #endif
     ) {
 #ifdef DOD3_OVERLAY_PHOTOMODE
         dod3_photomode_ui_idle(g_ctx);
+#endif
+#ifdef DOD3_HOME_OVERLAY
+        if (g_ctx) {
+            ImGui::SetCurrentContext(g_ctx);
+            dod3_home_overlay_idle(ImGui::GetIO());
+        }
 #endif
         return false;
     }
@@ -762,12 +777,16 @@ void overlay_compose(const rsx_overlay_frame* f, const Wants& w, void (*new_fram
     /* The first frame's time runs from the layer's set-up, not from a frame:
      * counted, the read-out began at thousands of frames a second. */
     static bool timed;
-    if (g_perf && timed) perf_frame(dt * 1000.0f);
+    if (timed) perf_frame(dt * 1000.0f);
     timed = true;
     dt = std::clamp(dt, 1.0f / 1000, 0.25f);   /* a long load does not skip the slide */
     g_clock += dt;
     io.DeltaTime = dt;
     io.DisplaySize = ImVec2((float)f->width, (float)f->height);
+#ifdef DOD3_HOME_OVERLAY
+    if (w.home) dod3_home_overlay_begin_frame(f, io);
+    else
+#endif
 #ifdef DOD3_OVERLAY_PHOTOMODE
     dod3_photomode_ui_begin_frame(f, io);
 #endif
@@ -811,7 +830,10 @@ void overlay_compose(const rsx_overlay_frame* f, const Wants& w, void (*new_fram
         if (t >= kIn + kHold + kOut) g_showing = false;   /* the next one, if any, from the next frame */
     }
 #ifdef DOD3_OVERLAY_PHOTOMODE
-    dod3_photomode_ui_draw_panel(g_fonts, io.DisplaySize.x, io.DisplaySize.y);
+    if (!w.home) dod3_photomode_ui_draw_panel(g_fonts, io.DisplaySize.x, io.DisplaySize.y);
+#endif
+#ifdef DOD3_HOME_OVERLAY
+    dod3_home_overlay_draw(g_fonts, io.DisplaySize.x, io.DisplaySize.y, f->api);
 #endif
 #ifdef __ANDROID__
     /* the on-screen pad's drawer: on top of its shapes, in the port's fonts */
@@ -914,6 +936,28 @@ void dod3_overlay_vulkan_end(void (*shutdown)())
 #endif
 }
 #endif
+
+void dod3_overlay_perf_stats(float* fps, float* ms, float* worst)
+{
+#ifdef DOD3_OVERLAY_LAYER
+    if (fps) *fps = g_fps;
+    if (ms) *ms = g_ms;
+    if (worst) *worst = g_worst;
+#else
+    if (fps) *fps = 0;
+    if (ms) *ms = 0;
+    if (worst) *worst = 0;
+#endif
+}
+
+int dod3_overlay_perf_mode()
+{
+#ifdef DOD3_OVERLAY_LAYER
+    return g_perf.load();
+#else
+    return 0;
+#endif
+}
 
 void dod3_overlay_performance(const char* value)
 {

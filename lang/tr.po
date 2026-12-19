@@ -1033,7 +1033,7 @@ msgstr "KAMERA HASSASİYETİ"
 msgid "RESOLUTION"
 msgstr "ÇÖZÜNÜRLÜK"
 
-#: src/os/android/touchpad/touchpad.c
+#: src/os/android/touchpad/touchpad.c src/ui/home_overlay.cpp
 msgid "FPS"
 msgstr "FPS"
 
@@ -1448,7 +1448,7 @@ msgctxt "in-game"
 msgid "How sharp shadows are, and how many objects cast one."
 msgstr "Gölgelerin keskinliğini ve gölge oluşturan nesne sayısını belirler."
 
-#: src/patches/sysset.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
+#: src/patches/sysset.cpp src/ui/home_overlay.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
 msgid "Off"
 msgstr "Kapalı"
 
@@ -1529,7 +1529,7 @@ msgctxt "in-game"
 msgid "Marks such as blood on the ground and walls. From the next area."
 msgstr "Zemin ve duvarlardaki kan gibi yüzey izleri. Sonraki alanda geçerli."
 
-#: src/patches/sysset.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
+#: src/patches/sysset.cpp src/ui/home_overlay.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
 msgid "On"
 msgstr "Açık"
 
@@ -2051,6 +2051,212 @@ msgstr "Başka bir bileşen kurulmadı."
 msgid "Something went wrong while installing."
 msgstr "Kurulum sırasında bir sorun oluştu."
 
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Infinite Health"
+msgstr "Sonsuz Can"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Full Intoner Gauge"
+msgstr "Sürekli Dolu Kan Göstergesi"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Infinite Items"
+msgstr "Sonsuz Item"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Frozen Time Limits"
+msgstr "Süre Sınırını Dondur"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Final Song Prompts"
+msgstr "Son şarkı ipuçları"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Final Song Auto-Play"
+msgstr "Son Şarkıyı Otomatik Oyna"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Your health stays full, Zero's or the dragon's. Enemies are hurt as usual."
+msgstr "Zero'nun ve ejderhanın canı daima dolu kalır. Düşmanlar normal şekilde hasar almaya devam eder."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "The Intoner gauge fills at the first blood and stays full, in Intoner mode too."
+msgstr "Kan Göstergesi ilk kan döküldüğünde dolar ve Intoner Modu sırasında bile dolu kalır."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Items are not used up, and upgrading a weapon keeps its materials (the gold is still paid)."
+msgstr "Eşyalar tükenmez ve silah geliştirirken malzemeler harcanmaz (altın ücreti yine de ödenir)."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "A mission's time limit does not count down."
+msgstr "Süre sınırı olan görevlerde kalan süre azalmaz."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Branch D's final song draws each note down to a line, on the note's own time. Any of the song's buttons still counts."
+msgstr "D dalının son şarkısında her nota çizgiye ulaştığında şarkıda kullanılan tuşlardan herhangi birine basın."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Branch D's final song presses every note for you, on its time."
+msgstr "D Branşı son şarkısında her ritim için gereken düğmeye otomatik basar."
+
+#: src/ui/home_overlay.cpp
+msgid "Other"
+msgstr "Diğer"
+
+#: src/ui/home_overlay.cpp src/ui/settings_menu.cpp
+msgid "Keyboard"
+msgstr "Klavye"
+
+#: src/ui/home_overlay.cpp
+msgid "No controller"
+msgstr "Denetleyici yok"
+
+#: src/ui/home_overlay.cpp
+msgid "Battery"
+msgstr "Pil"
+
+#: src/ui/home_overlay.cpp
+msgid "On battery"
+msgstr "Pilde"
+
+#: src/ui/home_overlay.cpp
+msgid "Charging"
+msgstr "Şarj oluyor"
+
+#: src/ui/home_overlay.cpp
+msgid "Charged"
+msgstr "Dolu"
+
+#: src/ui/home_overlay.cpp
+msgid "Wired"
+msgstr "Kablolu"
+
+#: src/ui/home_overlay.cpp
+msgid "Battery unknown"
+msgstr "Pil bilinmiyor"
+
+#: src/ui/home_overlay.cpp
+msgid "Unknown"
+msgstr "Bilinmiyor"
+
+#: src/ui/home_overlay.cpp
+msgid "Local time"
+msgstr "Yerel saat"
+
+#: src/ui/home_overlay.cpp
+msgid "Controller"
+msgstr "Denetleyici"
+
+#: src/ui/home_overlay.cpp
+msgid "Frame time"
+msgstr "Kare süresi"
+
+#: src/ui/home_overlay.cpp
+msgid "Worst frame"
+msgstr "En kötü kare"
+
+#: src/ui/home_overlay.cpp src/ui/settings_menu.cpp
+msgid "Renderer"
+msgstr "Grafik İşleyici"
+
+#: src/ui/home_overlay.cpp
+msgid "Upscaler"
+msgstr "Yükseltici"
+
+#: src/ui/home_overlay.cpp
+msgid "Port version"
+msgstr "Port sürümü"
+
+#: src/ui/home_overlay.cpp
+msgid "Game version"
+msgstr "Oyun sürümü"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Cheats"
+msgstr "Hileler"
+
+#: src/ui/home_overlay.cpp
+msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on marks this session Casual."
+msgstr "Hemen uygulanır ve dod3.ini dosyasına kaydedilir. Herhangi bir hileyi açmak bu oturumu Casual yapar."
+
+#: src/ui/home_overlay.cpp
+msgid "Active controller"
+msgstr "Etkin denetleyici"
+
+#: src/ui/home_overlay.cpp
+msgid "Press a controller button. Esc or Circle cancels."
+msgstr "Bir denetleyici düğmesine basın. Esc veya Circle iptal eder."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Select a game button, then press its replacement. The two bindings swap."
+msgstr "Bir oyun düğmesi seçin ve yerine kullanacağınız düğmeye basın. İki düğmenin işlevleri yer değiştirir."
+
+#: src/ui/home_overlay.cpp
+msgid "Game button"
+msgstr "Oyun düğmesi"
+
+#: src/ui/home_overlay.cpp
+msgid "Controller button"
+msgstr "Denetleyici düğmesi"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Reset Controller"
+msgstr "Kontrolcüyü Sıfırla"
+
+#: src/ui/home_overlay.cpp
+msgid "Resume / Close Overlay"
+msgstr "Sürdür / katmanı kapat"
+
+#: src/ui/home_overlay.cpp src/ui/settings_menu.cpp
+msgid "Performance Overlay"
+msgstr "Performans Göstergesi"
+
+#: src/ui/home_overlay.cpp
+msgctxt "perf"
+msgid "Full"
+msgstr "Tam"
+
+#: src/ui/home_overlay.cpp
+msgid "Close Photo Mode"
+msgstr "Fotoğraf kipini kapat"
+
+#: src/ui/home_overlay.cpp
+msgid "Open Photo Mode"
+msgstr "Fotoğraf kipini aç"
+
+#: src/ui/home_overlay.cpp
+msgid "Leave Freecam"
+msgstr "Serbest kameradan çık"
+
+#: src/ui/home_overlay.cpp
+msgid "Toggle Freecam"
+msgstr "Serbest kamera"
+
+#: src/ui/home_overlay.cpp
+msgid "Quit Game"
+msgstr "Oyundan çık"
+
+#: src/ui/home_overlay.cpp
+msgctxt "overlay"
+msgid "Home"
+msgstr "Ana menü"
+
+#: src/ui/home_overlay.cpp
+msgid "PS / Home opens and closes this overlay"
+msgstr "PS / Home bu katmanı açar ve kapatır"
+
+#: src/ui/home_overlay.cpp
+msgid "Status"
+msgstr "Durum"
+
+#: src/ui/home_overlay.cpp
+msgid "Achievements"
+msgstr "Başarımlar"
+
+#: src/ui/home_overlay.cpp
+msgid "Quick Actions"
+msgstr "Hızlı işlemler"
+
 #: src/ui/launcher.cpp
 msgid "Display"
 msgstr "Ekran"
@@ -2066,10 +2272,6 @@ msgstr "Kontroller"
 #: src/ui/launcher.cpp
 msgid "System"
 msgstr "Sistem"
-
-#: src/ui/launcher.cpp
-msgid "Cheats"
-msgstr "Hileler"
 
 #: src/ui/launcher.cpp
 msgid "Experimental"
@@ -2126,54 +2328,6 @@ msgstr "Oyun açıldığında başlatıcıyı gösterir. DOD3_LAUNCHER=1 ortam d
 #: src/ui/launcher.cpp
 msgid "Open this at start. Hold Shift (Option on a Mac) to open it anyway."
 msgstr "Oyun açıldığında başlatıcıyı gösterir. Kapalıyken de Shift (Mac'te Option) tuşunu basılı tutarak başlatıcıyı açabilirsiniz."
-
-#: src/ui/launcher.cpp
-msgid "Infinite Health"
-msgstr "Sonsuz Can"
-
-#: src/ui/launcher.cpp
-msgid "Your health stays full, Zero's or the dragon's. Enemies are hurt as usual."
-msgstr "Zero'nun ve ejderhanın canı daima dolu kalır. Düşmanlar normal şekilde hasar almaya devam eder."
-
-#: src/ui/launcher.cpp
-msgid "Full Intoner Gauge"
-msgstr "Sürekli Dolu Kan Göstergesi"
-
-#: src/ui/launcher.cpp
-msgid "The Intoner gauge fills at the first blood and stays full, in Intoner mode too."
-msgstr "Kan Göstergesi ilk kan döküldüğünde dolar ve Intoner Modu sırasında bile dolu kalır."
-
-#: src/ui/launcher.cpp
-msgid "Infinite Items"
-msgstr "Sonsuz Item"
-
-#: src/ui/launcher.cpp
-msgid "Items are not used up, and upgrading a weapon keeps its materials (the gold is still paid)."
-msgstr "Eşyalar tükenmez ve silah geliştirirken malzemeler harcanmaz (altın ücreti yine de ödenir)."
-
-#: src/ui/launcher.cpp
-msgid "Frozen Time Limits"
-msgstr "Süre Sınırını Dondur"
-
-#: src/ui/launcher.cpp
-msgid "A mission's time limit does not count down."
-msgstr "Süre sınırı olan görevlerde kalan süre azalmaz."
-
-#: src/ui/launcher.cpp
-msgid "Final Song Prompts"
-msgstr "Son şarkı ipuçları"
-
-#: src/ui/launcher.cpp
-msgid "Branch D's final song draws each note down to a line, on the note's own time. Any of the song's buttons still counts."
-msgstr "D dalının son şarkısında her nota çizgiye ulaştığında şarkıda kullanılan tuşlardan herhangi birine basın."
-
-#: src/ui/launcher.cpp
-msgid "Final Song Auto-Play"
-msgstr "Son Şarkıyı Otomatik Oyna"
-
-#: src/ui/launcher.cpp
-msgid "Branch D's final song presses every note for you, on its time."
-msgstr "D Branşı son şarkısında her ritim için gereken düğmeye otomatik basar."
 
 #: src/ui/launcher.cpp
 msgid "Check for Updates"
@@ -2891,14 +3045,6 @@ msgid "Press a controller button. Esc or right-click cancels."
 msgstr "Kontrolcüde bir düğmeye basın. İptal etmek için Esc tuşuna basın veya sağ tıklayın."
 
 #: src/ui/launcher.cpp
-msgid "Select a game button, then press its replacement. The two bindings swap."
-msgstr "Bir oyun düğmesi seçin ve yerine kullanacağınız düğmeye basın. İki düğmenin işlevleri yer değiştirir."
-
-#: src/ui/launcher.cpp
-msgid "Reset Controller"
-msgstr "Kontrolcüyü Sıfırla"
-
-#: src/ui/launcher.cpp
 msgid "System driver"
 msgstr "Sistem sürücüsü"
 
@@ -3350,10 +3496,6 @@ msgid "CNN (E)"
 msgstr "CNN (E)"
 
 #: src/ui/settings_menu.cpp
-msgid "Performance Overlay"
-msgstr "Performans Göstergesi"
-
-#: src/ui/settings_menu.cpp
 msgctxt "in-game"
 msgid "Performance Overlay"
 msgstr "Performans Göstergesi"
@@ -3746,10 +3888,6 @@ msgid "The buttons the game shows. Auto follows the pad you hold."
 msgstr "Oyunda gösterilen düğme simgeleri. Otomatik, bağlı kola göre ayar."
 
 #: src/ui/settings_menu.cpp
-msgid "Keyboard"
-msgstr "Klavye"
-
-#: src/ui/settings_menu.cpp
 msgctxt "in-game"
 msgid "Keyboard"
 msgstr "Klavye"
@@ -3771,10 +3909,6 @@ msgstr "Fare hareketlerinin kamerayı ne kadar döndüreceğini belirler."
 msgctxt "in-game"
 msgid "How far the mouse turns the camera."
 msgstr "Fare hareketlerinin kamerayı ne kadar döndüreceğini belirler."
-
-#: src/ui/settings_menu.cpp
-msgid "Renderer"
-msgstr "Grafik İşleyici"
 
 #: src/ui/settings_menu.cpp
 msgctxt "in-game"

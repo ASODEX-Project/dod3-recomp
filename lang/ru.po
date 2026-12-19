@@ -1042,7 +1042,7 @@ msgstr "ЧУВСТВ. КАМЕРЫ"
 msgid "RESOLUTION"
 msgstr "РАЗРЕШЕНИЕ"
 
-#: src/os/android/touchpad/touchpad.c
+#: src/os/android/touchpad/touchpad.c src/ui/home_overlay.cpp
 msgid "FPS"
 msgstr "FPS"
 
@@ -1457,7 +1457,7 @@ msgctxt "in-game"
 msgid "How sharp shadows are, and how many objects cast one."
 msgstr "Насколько чёткие тени и сколько объектов их отбрасывают."
 
-#: src/patches/sysset.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
+#: src/patches/sysset.cpp src/ui/home_overlay.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
 msgid "Off"
 msgstr "Выкл."
 
@@ -1538,7 +1538,7 @@ msgctxt "in-game"
 msgid "Marks such as blood on the ground and walls. From the next area."
 msgstr "Следы вроде крови на земле и стенах. Действует со следующей локации."
 
-#: src/patches/sysset.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
+#: src/patches/sysset.cpp src/ui/home_overlay.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
 msgid "On"
 msgstr "Вкл."
 
@@ -2065,6 +2065,212 @@ msgstr "Больше ничего не установлено."
 msgid "Something went wrong while installing."
 msgstr "При установке произошла ошибка."
 
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Infinite Health"
+msgstr "Бесконечное здоровье"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Full Intoner Gauge"
+msgstr "Полная шкала Певчей"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Infinite Items"
+msgstr "Бесконечные предметы"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Frozen Time Limits"
+msgstr "Остановка таймера"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Final Song Prompts"
+msgstr "Подсказки в финальной песне"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Final Song Auto-Play"
+msgstr "Автопрохождение финальной песни"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Your health stays full, Zero's or the dragon's. Enemies are hurt as usual."
+msgstr "Здоровье всегда полное и у Зеро, и у дракона. Враги получают урон как обычно."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "The Intoner gauge fills at the first blood and stays full, in Intoner mode too."
+msgstr "Шкала Певчей заполняется с первой пролитой кровью и остаётся полной, в том числе в режиме Певчей."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Items are not used up, and upgrading a weapon keeps its materials (the gold is still paid)."
+msgstr "Предметы не расходуются, а при улучшении оружия материалы сохраняются (золото всё равно тратится)."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "A mission's time limit does not count down."
+msgstr "В миссиях с ограничением по времени отсчёт не идёт."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Branch D's final song draws each note down to a line, on the note's own time. Any of the song's buttons still counts."
+msgstr "В финальной песне ветки D нажимайте любую из кнопок песни, когда нота достигает линии."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Branch D's final song presses every note for you, on its time."
+msgstr "В финальной песне ветки D все ноты нажимаются за вас точно в такт."
+
+#: src/ui/home_overlay.cpp
+msgid "Other"
+msgstr "Другой"
+
+#: src/ui/home_overlay.cpp src/ui/settings_menu.cpp
+msgid "Keyboard"
+msgstr "Клавиатура"
+
+#: src/ui/home_overlay.cpp
+msgid "No controller"
+msgstr "Нет геймпада"
+
+#: src/ui/home_overlay.cpp
+msgid "Battery"
+msgstr "Батарея"
+
+#: src/ui/home_overlay.cpp
+msgid "On battery"
+msgstr "От батареи"
+
+#: src/ui/home_overlay.cpp
+msgid "Charging"
+msgstr "Зарядка"
+
+#: src/ui/home_overlay.cpp
+msgid "Charged"
+msgstr "Заряжен"
+
+#: src/ui/home_overlay.cpp
+msgid "Wired"
+msgstr "Проводной"
+
+#: src/ui/home_overlay.cpp
+msgid "Battery unknown"
+msgstr "Заряд неизвестен"
+
+#: src/ui/home_overlay.cpp
+msgid "Unknown"
+msgstr "Неизвестно"
+
+#: src/ui/home_overlay.cpp
+msgid "Local time"
+msgstr "Местное время"
+
+#: src/ui/home_overlay.cpp
+msgid "Controller"
+msgstr "Геймпад"
+
+#: src/ui/home_overlay.cpp
+msgid "Frame time"
+msgstr "Время кадра"
+
+#: src/ui/home_overlay.cpp
+msgid "Worst frame"
+msgstr "Худший кадр"
+
+#: src/ui/home_overlay.cpp src/ui/settings_menu.cpp
+msgid "Renderer"
+msgstr "Рендер"
+
+#: src/ui/home_overlay.cpp
+msgid "Upscaler"
+msgstr "Апскейлер"
+
+#: src/ui/home_overlay.cpp
+msgid "Port version"
+msgstr "Версия порта"
+
+#: src/ui/home_overlay.cpp
+msgid "Game version"
+msgstr "Версия игры"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Cheats"
+msgstr "Читы"
+
+#: src/ui/home_overlay.cpp
+msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on marks this session Casual."
+msgstr "Применяются сразу и сохраняются в dod3.ini. Если включить любой чит, эта сессия считается Casual."
+
+#: src/ui/home_overlay.cpp
+msgid "Active controller"
+msgstr "Активный геймпад"
+
+#: src/ui/home_overlay.cpp
+msgid "Press a controller button. Esc or Circle cancels."
+msgstr "Нажмите кнопку геймпада. Esc или Circle отменяет."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Select a game button, then press its replacement. The two bindings swap."
+msgstr "Выберите кнопку в игре и нажмите новую кнопку. Их назначения поменяются местами."
+
+#: src/ui/home_overlay.cpp
+msgid "Game button"
+msgstr "Кнопка в игре"
+
+#: src/ui/home_overlay.cpp
+msgid "Controller button"
+msgstr "Кнопка геймпада"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Reset Controller"
+msgstr "Сбросить настройки геймпада"
+
+#: src/ui/home_overlay.cpp
+msgid "Resume / Close Overlay"
+msgstr "Продолжить / закрыть оверлей"
+
+#: src/ui/home_overlay.cpp src/ui/settings_menu.cpp
+msgid "Performance Overlay"
+msgstr "Оверлей производительности"
+
+#: src/ui/home_overlay.cpp
+msgctxt "perf"
+msgid "Full"
+msgstr "Полный"
+
+#: src/ui/home_overlay.cpp
+msgid "Close Photo Mode"
+msgstr "Закрыть фоторежим"
+
+#: src/ui/home_overlay.cpp
+msgid "Open Photo Mode"
+msgstr "Открыть фоторежим"
+
+#: src/ui/home_overlay.cpp
+msgid "Leave Freecam"
+msgstr "Выйти из свободной камеры"
+
+#: src/ui/home_overlay.cpp
+msgid "Toggle Freecam"
+msgstr "Свободная камера"
+
+#: src/ui/home_overlay.cpp
+msgid "Quit Game"
+msgstr "Выйти из игры"
+
+#: src/ui/home_overlay.cpp
+msgctxt "overlay"
+msgid "Home"
+msgstr "Главное меню"
+
+#: src/ui/home_overlay.cpp
+msgid "PS / Home opens and closes this overlay"
+msgstr "PS / Home открывает и закрывает этот оверлей"
+
+#: src/ui/home_overlay.cpp
+msgid "Status"
+msgstr "Состояние"
+
+#: src/ui/home_overlay.cpp
+msgid "Achievements"
+msgstr "Достижения"
+
+#: src/ui/home_overlay.cpp
+msgid "Quick Actions"
+msgstr "Быстрые действия"
+
 #: src/ui/launcher.cpp
 msgid "Display"
 msgstr "Экран"
@@ -2080,10 +2286,6 @@ msgstr "Управление"
 #: src/ui/launcher.cpp
 msgid "System"
 msgstr "Система"
-
-#: src/ui/launcher.cpp
-msgid "Cheats"
-msgstr "Читы"
 
 #: src/ui/launcher.cpp
 msgid "Experimental"
@@ -2140,54 +2342,6 @@ msgstr "Открывать лаунчер при запуске. Если вык
 #: src/ui/launcher.cpp
 msgid "Open this at start. Hold Shift (Option on a Mac) to open it anyway."
 msgstr "Открывать лаунчер при запуске. Чтобы открыть его в любом случае, удерживайте Shift (Option на Mac)."
-
-#: src/ui/launcher.cpp
-msgid "Infinite Health"
-msgstr "Бесконечное здоровье"
-
-#: src/ui/launcher.cpp
-msgid "Your health stays full, Zero's or the dragon's. Enemies are hurt as usual."
-msgstr "Здоровье всегда полное и у Зеро, и у дракона. Враги получают урон как обычно."
-
-#: src/ui/launcher.cpp
-msgid "Full Intoner Gauge"
-msgstr "Полная шкала Певчей"
-
-#: src/ui/launcher.cpp
-msgid "The Intoner gauge fills at the first blood and stays full, in Intoner mode too."
-msgstr "Шкала Певчей заполняется с первой пролитой кровью и остаётся полной, в том числе в режиме Певчей."
-
-#: src/ui/launcher.cpp
-msgid "Infinite Items"
-msgstr "Бесконечные предметы"
-
-#: src/ui/launcher.cpp
-msgid "Items are not used up, and upgrading a weapon keeps its materials (the gold is still paid)."
-msgstr "Предметы не расходуются, а при улучшении оружия материалы сохраняются (золото всё равно тратится)."
-
-#: src/ui/launcher.cpp
-msgid "Frozen Time Limits"
-msgstr "Остановка таймера"
-
-#: src/ui/launcher.cpp
-msgid "A mission's time limit does not count down."
-msgstr "В миссиях с ограничением по времени отсчёт не идёт."
-
-#: src/ui/launcher.cpp
-msgid "Final Song Prompts"
-msgstr "Подсказки в финальной песне"
-
-#: src/ui/launcher.cpp
-msgid "Branch D's final song draws each note down to a line, on the note's own time. Any of the song's buttons still counts."
-msgstr "В финальной песне ветки D нажимайте любую из кнопок песни, когда нота достигает линии."
-
-#: src/ui/launcher.cpp
-msgid "Final Song Auto-Play"
-msgstr "Автопрохождение финальной песни"
-
-#: src/ui/launcher.cpp
-msgid "Branch D's final song presses every note for you, on its time."
-msgstr "В финальной песне ветки D все ноты нажимаются за вас точно в такт."
 
 #: src/ui/launcher.cpp
 msgid "Check for Updates"
@@ -2906,14 +3060,6 @@ msgid "Press a controller button. Esc or right-click cancels."
 msgstr "Нажмите кнопку геймпада. Для отмены нажмите Esc или правую кнопку мыши."
 
 #: src/ui/launcher.cpp
-msgid "Select a game button, then press its replacement. The two bindings swap."
-msgstr "Выберите кнопку в игре и нажмите новую кнопку. Их назначения поменяются местами."
-
-#: src/ui/launcher.cpp
-msgid "Reset Controller"
-msgstr "Сбросить настройки геймпада"
-
-#: src/ui/launcher.cpp
 msgid "System driver"
 msgstr "Системный драйвер"
 
@@ -3366,10 +3512,6 @@ msgid "CNN (E)"
 msgstr "CNN (E)"
 
 #: src/ui/settings_menu.cpp
-msgid "Performance Overlay"
-msgstr "Оверлей производительности"
-
-#: src/ui/settings_menu.cpp
 msgctxt "in-game"
 msgid "Performance Overlay"
 msgstr "Оверлей производительности"
@@ -3762,10 +3904,6 @@ msgid "The buttons the game shows. Auto follows the pad you hold."
 msgstr "Подсказки кнопок в игре. Авто подстраивается под ваш контроллер."
 
 #: src/ui/settings_menu.cpp
-msgid "Keyboard"
-msgstr "Клавиатура"
-
-#: src/ui/settings_menu.cpp
 msgctxt "in-game"
 msgid "Keyboard"
 msgstr "Клавиатура"
@@ -3787,10 +3925,6 @@ msgstr "Насколько сильно мышь поворачивает кам
 msgctxt "in-game"
 msgid "How far the mouse turns the camera."
 msgstr "Насколько сильно мышь поворачивает камеру."
-
-#: src/ui/settings_menu.cpp
-msgid "Renderer"
-msgstr "Рендер"
 
 #: src/ui/settings_menu.cpp
 msgctxt "in-game"

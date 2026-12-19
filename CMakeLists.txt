@@ -811,13 +811,15 @@ set(PORT_UI_SOURCES                  # the in-game settings pages
     src/ui/overlay.cpp               # the in-game layer (ImGui over the frames, every renderer): the trophy pop-ups
     src/ui/overlay_vulkan.cpp        # ... over the Vulkan engine (Windows' RSX_BACKEND=vulkan, Linux, Android, the consoles)
     src/ui/photomode_ui.cpp          # ... and the photo mode's panel (mouse or pad)
+    src/ui/home_overlay.cpp          # ... and the Home overlay (PS / Guide, Home)
     src/ui/ini.cpp)                  # dod3.ini, edited in place (the pages' and the launcher's)
-set_property(SOURCE src/ui/overlay.cpp src/ui/overlay_vulkan.cpp src/ui/photomode_ui.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
-             "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
+set_property(SOURCE src/ui/overlay.cpp src/ui/overlay_vulkan.cpp src/ui/photomode_ui.cpp src/ui/home_overlay.cpp
+             APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
 set_property(SOURCE src/ui/overlay_vulkan.cpp APPEND PROPERTY COMPILE_DEFINITIONS IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
 # the trophies (trophy_pack.h, trophy_host.h): only for the
 # files that read them, so the lifted code's command lines stay as they are
-set_property(SOURCE src/ui/overlay.cpp src/ui/launcher.cpp src/ui/trophies.cpp src/kernel/achievements.cpp
+set_property(SOURCE src/ui/overlay.cpp src/ui/launcher.cpp src/ui/trophies.cpp src/ui/home_overlay.cpp
+                    src/kernel/achievements.cpp
              APPEND PROPERTY INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/network")
 # the game's message dialogs (msgdialog_host.h), which the in-game layer draws
 set_property(SOURCE src/ui/overlay.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/system")
@@ -1204,6 +1206,8 @@ if(DOD3_LINUX)
     message(STATUS "SDL3: ${SDL3_VERSION} (${_dod3_sdl3}, ${SDL3_DIR})")
     find_package(Threads REQUIRED)
     target_link_libraries(${PROJECT_NAME} PRIVATE ${_dod3_sdl3} Threads::Threads ${CMAKE_DL_LIBS})
+    set_property(SOURCE src/ui/home_overlay.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
+                 "$<TARGET_PROPERTY:${_dod3_sdl3},INTERFACE_INCLUDE_DIRECTORIES>")
     if(ANDROID)
         # log/android: __android_log_print; dod3_adrenotools (above): the
         # custom GPU driver's loader, linked but with no compile flags.
@@ -1222,6 +1226,18 @@ endif()
 # Windows: SDL3.dll beside dod3.exe (the runtime reads the controllers
 # through it). vcpkg's toolchain file copies the libraries a program needs by
 # itself; this covers an SDL3 found any other way (SDL's own package).
+if(WIN32 OR APPLE)
+    find_package(SDL3 CONFIG QUIET)
+    if(SDL3_FOUND)
+        if(TARGET SDL3::SDL3)
+            target_link_libraries(${PROJECT_NAME} PRIVATE SDL3::SDL3)
+        elseif(TARGET SDL3::SDL3-shared)
+            target_link_libraries(${PROJECT_NAME} PRIVATE SDL3::SDL3-shared)
+        endif()
+        set_property(SOURCE src/ui/home_overlay.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
+                     "$<TARGET_PROPERTY:SDL3::SDL3,INTERFACE_INCLUDE_DIRECTORIES>")
+    endif()
+endif()
 if(WIN32)
     find_package(SDL3 CONFIG QUIET)
     if(TARGET SDL3::SDL3-shared)

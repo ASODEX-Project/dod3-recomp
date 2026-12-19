@@ -24,6 +24,8 @@ public:
 
     /* read the pack, the unlocks and the account (on a thread) */
     void start(const std::filesystem::path& base);
+    /* the unlocks file again, after the game earned a trophy */
+    void reload_unlocks();
     /* the menu's line under "Trophies" */
     std::string summary() const;
     /* the panel's page; `focus`: its first item takes the keyboard's focus */

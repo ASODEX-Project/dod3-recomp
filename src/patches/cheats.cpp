@@ -41,8 +41,11 @@
  */
 #include "cpu/ppu.h"
 #include "cpu/eboot.h"   /* the EBOOT version's addresses */
+#include "patches/cheats.h"
+#include "patches/song_prompts.h"
 #include "ppu_vm_page.h"
 #include "cheat_items.h"
+#include <atomic>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,7 +57,9 @@ enum { kHealth = 0, kBlood = 5, kGauges = 7 };
 /* Where each gauge is kept (the setter's switch). */
 const uint32_t kGaugeField[kGauges] = { 0x7EC, 0x7F4, 0x7FC, 0x800, 0x804, 0x808, 0x80C };
 
-unsigned s_full;   /* bit n: the player's gauge n is kept full */
+std::atomic<unsigned> s_full{ 0 };   /* bit n: the player's gauge n is kept full */
+std::atomic<bool> s_items{ false };
+std::atomic<bool> s_time{ false };
 
 bool cheat_log()
 {
@@ -91,7 +96,8 @@ void hook_gauge_set(ppu_context* ctx)
     const uint32_t pawn = (uint32_t)ctx->gpr[3];
     const unsigned type = (unsigned)(ctx->gpr[4] & 0xFF);
     const int32_t asked = (int32_t)ctx->gpr[5];
-    const bool full = type < kGauges && (s_full >> type & 1) && player_pawn(pawn);
+    const unsigned full_bits = s_full.load(std::memory_order_relaxed);
+    const bool full = type < kGauges && (full_bits >> type & 1) && player_pawn(pawn);
     if (full) ctx->gpr[5] = 0x7FFFFFFF;
     const bool log = cheat_log() && type < kGauges && readable(pawn + kGaugeField[type], 4);
     const int32_t before = log ? (int32_t)vm_read32(pawn + kGaugeField[type]) : 0;
@@ -107,10 +113,11 @@ void hook_gauge_set(ppu_context* ctx)
 
 void hook_item_remove(ppu_context* ctx)
 {
+    const bool items = s_items.load(std::memory_order_relaxed);
     if (cheat_log())
         fprintf(stderr, "[cheat] RemoveItem(%08X, %d)%s\n", (uint32_t)ctx->gpr[4], (int32_t)ctx->gpr[5],
-                (int32_t)ctx->gpr[5] > 0 ? ": none taken" : "");
-    if ((int32_t)ctx->gpr[5] > 0) ctx->gpr[5] = 0;
+                items && (int32_t)ctx->gpr[5] > 0 ? ": none taken" : "");
+    if (items && (int32_t)ctx->gpr[5] > 0) ctx->gpr[5] = 0;
     DOD3_FN_ITEM_REMOVE(ctx);
     dod3_drain(ctx);
 }
@@ -135,6 +142,11 @@ void hook_int_post_decrement(ppu_context* ctx)
 
 void hook_time_limit_tick(ppu_context* ctx)
 {
+    if (!s_time.load(std::memory_order_relaxed)) {
+        DOD3_FN_TIME_LIMIT_TICK(ctx);
+        dod3_drain(ctx);
+        return;
+    }
     if (cheat_log()) {
         static unsigned n;
         const uint32_t w = vm_read32((uint32_t)ctx->gpr[3] + 0xD4u);
@@ -156,22 +168,82 @@ extern "C" void ppu_register_function(uint64_t addr, void (*fn)(ppu_context*));
  * (patches/song_autoplay.cpp) included? RecompLauncher's achievements count a
  * run with one as Casual (kernel/achievements.cpp). The settings, whatever
  * this build does with them. */
+namespace {
+std::atomic<int> s_song_autoplay{ -1 };
+
+bool env_on(const char* name)
+{
+    const char* e = getenv(name);
+    return e && atoi(e) == 1;
+}
+}  // namespace
+
+bool dod3_cheat_enabled(const char* key)
+{
+    if (!key) return false;
+#ifdef DOD3_FN_GAUGE_SET
+    if (!strcmp(key, "DOD3_CHEAT_HEALTH")) return (s_full.load(std::memory_order_relaxed) >> kHealth) & 1;
+    if (!strcmp(key, "DOD3_CHEAT_INTONER")) return (s_full.load(std::memory_order_relaxed) >> kBlood) & 1;
+    if (!strcmp(key, "DOD3_CHEAT_ITEMS")) return s_items.load(std::memory_order_relaxed);
+    if (!strcmp(key, "DOD3_CHEAT_TIME")) return s_time.load(std::memory_order_relaxed);
+#endif
+    if (!strcmp(key, "DOD3_SONG_PROMPTS")) return dod3_song_prompts_enabled();
+    if (!strcmp(key, "DOD3_SONG_AUTOPLAY")) {
+        int v = s_song_autoplay.load(std::memory_order_relaxed);
+        if (v < 0) {
+            v = env_on("DOD3_SONG_AUTOPLAY") ? 1 : 0;
+            s_song_autoplay.store(v, std::memory_order_relaxed);
+        }
+        return v != 0;
+    }
+    return env_on(key);
+}
+
+void dod3_cheat_set(const char* key, bool on)
+{
+    if (!key) return;
+#ifdef DOD3_FN_GAUGE_SET
+    if (!strcmp(key, "DOD3_CHEAT_HEALTH") || !strcmp(key, "DOD3_CHEAT_INTONER")) {
+        const unsigned bit = !strcmp(key, "DOD3_CHEAT_HEALTH") ? (1u << kHealth) : (1u << kBlood);
+        unsigned cur = s_full.load(std::memory_order_relaxed);
+        s_full.store(on ? (cur | bit) : (cur & ~bit), std::memory_order_relaxed);
+        return;
+    }
+    if (!strcmp(key, "DOD3_CHEAT_ITEMS")) {
+        s_items.store(on, std::memory_order_relaxed);
+        return;
+    }
+    if (!strcmp(key, "DOD3_CHEAT_TIME")) {
+        s_time.store(on, std::memory_order_relaxed);
+        return;
+    }
+#endif
+    if (!strcmp(key, "DOD3_SONG_PROMPTS")) {
+        dod3_song_prompts_set(on);
+        return;
+    }
+    if (!strcmp(key, "DOD3_SONG_AUTOPLAY")) {
+        s_song_autoplay.store(on ? 1 : 0, std::memory_order_relaxed);
+        return;
+    }
+}
+
+bool dod3_song_autoplay_enabled()
+{
+    return dod3_cheat_enabled("DOD3_SONG_AUTOPLAY");
+}
+
 bool dod3_cheats_any()
 {
-    static const char* const kNames[] = { "DOD3_CHEAT_HEALTH", "DOD3_CHEAT_INTONER", "DOD3_CHEAT_ITEMS", "DOD3_CHEAT_TIME",
-                                          "DOD3_SONG_AUTOPLAY", "DOD3_SONG_PROMPTS" };
-    for (const char* name : kNames) {
-        const char* e = getenv(name);
-        if (e && atoi(e) == 1) return true;
-    }
-    return false;
+    return dod3_cheat_enabled("DOD3_CHEAT_HEALTH") || dod3_cheat_enabled("DOD3_CHEAT_INTONER") ||
+           dod3_cheat_enabled("DOD3_CHEAT_ITEMS") || dod3_cheat_enabled("DOD3_CHEAT_TIME") ||
+           dod3_cheat_enabled("DOD3_SONG_AUTOPLAY") || dod3_cheat_enabled("DOD3_SONG_PROMPTS");
 }
 
 bool dod3_keep_post_dec(uint32_t property)
 {
 #ifdef DOD3_FN_GAUGE_SET
-    static const bool enabled = cheat_on("DOD3_CHEAT_ITEMS");
-    return enabled && material_count(property);
+    return s_items.load(std::memory_order_relaxed) && material_count(property);
 #else
     (void)property;
     return false;
@@ -181,15 +253,21 @@ bool dod3_keep_post_dec(uint32_t property)
 void dod3_cheats_install()
 {
 #ifdef DOD3_FN_GAUGE_SET
-    if (cheat_on("DOD3_CHEAT_HEALTH")) s_full |= 1u << kHealth;
-    if (cheat_on("DOD3_CHEAT_INTONER")) s_full |= 1u << kBlood;
-    const bool items = cheat_on("DOD3_CHEAT_ITEMS"), time = cheat_on("DOD3_CHEAT_TIME");
-    if (s_full || cheat_log()) ppu_register_function(DOD3_A_GAUGE_SET, hook_gauge_set);
-    if (items) ppu_register_function(DOD3_A_ITEM_REMOVE, hook_item_remove);
-    if (items) ppu_register_function(DOD3_A_INT_POST_DECREMENT, hook_int_post_decrement);
-    if (time) ppu_register_function(DOD3_A_TIME_LIMIT_TICK, hook_time_limit_tick);
-    if (s_full || items || time)
-        fprintf(stderr, "[cheat] on:%s%s%s%s\n", (s_full >> kHealth & 1) ? " health" : "",
-                (s_full >> kBlood & 1) ? " intoner gauge" : "", items ? " items" : "", time ? " time limits" : "");
+    unsigned full = 0;
+    if (env_on("DOD3_CHEAT_HEALTH")) full |= 1u << kHealth;
+    if (env_on("DOD3_CHEAT_INTONER")) full |= 1u << kBlood;
+    s_full.store(full, std::memory_order_relaxed);
+    s_items.store(env_on("DOD3_CHEAT_ITEMS"), std::memory_order_relaxed);
+    s_time.store(env_on("DOD3_CHEAT_TIME"), std::memory_order_relaxed);
+    /* always wrap: the Home overlay can turn a cheat on mid-run */
+    ppu_register_function(DOD3_A_GAUGE_SET, hook_gauge_set);
+    ppu_register_function(DOD3_A_ITEM_REMOVE, hook_item_remove);
+    ppu_register_function(DOD3_A_INT_POST_DECREMENT, hook_int_post_decrement);
+    ppu_register_function(DOD3_A_TIME_LIMIT_TICK, hook_time_limit_tick);
+    if (full || s_items.load() || s_time.load())
+        fprintf(stderr, "[cheat] on:%s%s%s%s\n", (full >> kHealth & 1) ? " health" : "",
+                (full >> kBlood & 1) ? " intoner gauge" : "", s_items.load() ? " items" : "",
+                s_time.load() ? " time limits" : "");
 #endif
+    s_song_autoplay.store(env_on("DOD3_SONG_AUTOPLAY") ? 1 : 0, std::memory_order_relaxed);
 }

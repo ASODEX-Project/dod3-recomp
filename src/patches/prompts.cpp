@@ -1181,6 +1181,22 @@ void hook_get_message_data(ppu_context* ctx)
 
 } // namespace
 
+void dod3_prompts_invalidate()
+{
+    std::lock_guard<std::mutex> lk(s_mu);
+    for (int set = 0; set < kSets; set++) {
+        s_master[set].clear();
+        s_master_bad[set] = false;
+        for (int ti = 0; ti < kTargets; ti++) {
+            s_bad[ti][set] = false;
+            for (int slot = 0; slot < 3; slot++) s_texels[ti][set][slot].clear();
+        }
+    }
+    s_words_set = -1;
+    s_words = Sheet{};
+    rsx_draw_engine_texture_standins_changed();
+}
+
 void dod3_prompts_poll(bool now)
 {
     static std::atomic<uint64_t> next{ 0 };

@@ -10,6 +10,8 @@ void dod3_prompts_install();
 /* DOD3_PROMPTS, player 1's pad or RSX_SCALE may have changed: called from the
  * frame clock (it looks four times a second) and by the settings page (now). */
 void dod3_prompts_poll(bool now = false);
+/* The live pad remap changed: drop the atlas and word caches and rebuild stand-ins. */
+void dod3_prompts_invalidate();
 
 /* An 8-bit RGBA, non-interlaced PNG (the ones tools/ draws and the build
  * embeds) as w * h * 4 bytes, and its "tiles" text if it has one and it is

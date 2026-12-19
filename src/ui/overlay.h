@@ -49,6 +49,8 @@
  * listeners, and the sync's client name. */
 void dod3_overlay_install();
 void dod3_overlay_performance(const char* value);
+void dod3_overlay_perf_stats(float* fps, float* ms, float* worst);
+int dod3_overlay_perf_mode();
 /* The layer that draws the photo mode's panel could draw in the last second
  * (Windows or macOS, and it started). False elsewhere, where the layer has no
  * panel. Any thread. */

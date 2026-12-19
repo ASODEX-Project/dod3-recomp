@@ -85,6 +85,7 @@
 #include "input/kbm.h"
 #include "input/menu_mouse.h"
 #include "photomode/photomode.h"
+#include "ui/home_overlay.h"
 #include "rsx_host_mouse.h"
 #include "ui/warmup_bar.h"
 #include "util.h"
@@ -573,7 +574,7 @@ int host_input(void*, int focused, CellPadHostInput* out)
         s_front = true;
         note_stale();
     }
-    if (dod3_freecam_has_input()) {   /* the free camera's keys and wheel: none reach the game */
+    if (dod3_home_overlay_open() || dod3_freecam_has_input()) {   /* overlay or free camera: none reach the game */
 #ifdef __ANDROID__
         /* The on-screen pad is a pad, not keys: the photo mode's panel and the
          * free camera read it from the game's pad data (input/freecam.cpp,

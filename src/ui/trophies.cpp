@@ -147,6 +147,16 @@ void TrophiesPanel::start(const fs::path& base)
     });
 }
 
+void TrophiesPanel::reload_unlocks()
+{
+    if (!st->loaded || !st->pack) return;
+    fs::path dir = st->base / "gamedata" / "trophies";
+    if (const fs::path g = dod3::env_path("PS3_GAMEDATA_ROOT"); !g.empty()) dir = g / "trophies";
+    char json[1024];
+    trophy_unlocks_path(dod3::utf8(dir).c_str(), st->pack->np_comm_id, json, sizeof json);
+    trophy_unlocks_load(json, &st->u);
+}
+
 std::string TrophiesPanel::summary() const
 {
     if (!st->loaded) return "";

@@ -232,11 +232,19 @@ bool dod3_achievements_quiet()
     return s_on.load() && rl_ach_quiet_toasts();
 }
 
+void dod3_achievements_casual_cheats()
+{
+    if (!s_on.load()) return;
+    fprintf(stderr, "[achievements] a cheat is on: this run's trophies count as Casual\n");
+    rl_ach_casual("cheats");
+}
+
 #else   /* built without the library (a console): nothing to talk to */
 
 void dod3_achievements_start() {}
 void dod3_achievements_hle() {}
 void dod3_achievements_trophy(int, bool) {}
 bool dod3_achievements_quiet() { return false; }
+void dod3_achievements_casual_cheats() {}
 
 #endif

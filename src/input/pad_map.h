@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <mutex>
 #include <string>
 #include <utility>
 
@@ -96,18 +97,60 @@ struct Map {
     }
 };
 
+inline std::mutex& profile_mu()
+{
+    static std::mutex m;
+    return m;
+}
+
+inline std::array<Map, 6>& profiles()
+{
+    static auto result = [] {
+        std::array<Map, 6> r;
+        for (int i = 1; i <= 5; ++i) r[i] = Map::parse(std::getenv(keys[i]));
+        return r;
+    }();
+    return result;
+}
+
+inline Map live(int kind)
+{
+#if defined(__ANDROID__) || defined(PS3RECOMP_HOST_CONSOLE)
+    (void)kind;
+    return {};
+#endif
+    if (kind == 6) kind = 1;
+    if (kind < 1 || kind > 5) return {};
+    std::lock_guard<std::mutex> lk(profile_mu());
+    return profiles()[kind];
+}
+
+inline void store(int kind, const Map& map)
+{
+#if defined(__ANDROID__) || defined(PS3RECOMP_HOST_CONSOLE)
+    (void)kind;
+    (void)map;
+    return;
+#endif
+    if (kind == 6) kind = 1;
+    if (kind < 1 || kind > 5) return;
+    std::lock_guard<std::mutex> lk(profile_mu());
+    profiles()[kind] = map;
+}
+
 inline const Map* profile(int kind)
 {
 #if defined(__ANDROID__) || defined(PS3RECOMP_HOST_CONSOLE)
+    (void)kind;
     return nullptr;
 #endif
     if (kind == 6) kind = 1;
     if (kind < 1 || kind > 5) return nullptr;
-    static const auto profiles = [] {
-        std::array<Map, 6> result;
-        for (int i = 1; i <= 5; ++i) result[i] = Map::parse(std::getenv(keys[i]));
-        return result;
-    }();
-    return profiles[kind].physical == Map{}.physical ? nullptr : &profiles[kind];
+    thread_local Map copy;
+    {
+        std::lock_guard<std::mutex> lk(profile_mu());
+        copy = profiles()[kind];
+    }
+    return copy.physical == Map{}.physical ? nullptr : &copy;
 }
 } // namespace dod3pad
