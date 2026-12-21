@@ -2334,6 +2334,18 @@ msgid "X: remap | Triangle + Up: finish | O x2: exit"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "Touchpad"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Empty"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Ow! That hurts!"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Press Circle again to return to the tabs"
 msgstr ""
 

@@ -2348,6 +2348,18 @@ msgid "X: remap | Triangle + Up: finish | O x2: exit"
 msgstr "X: переназначить | Triangle + Up: закончить | O x2: выход"
 
 #: src/ui/home_overlay.cpp
+msgid "Touchpad"
+msgstr "Тачпад"
+
+#: src/ui/home_overlay.cpp
+msgid "Empty"
+msgstr "Пусто"
+
+#: src/ui/home_overlay.cpp
+msgid "Ow! That hurts!"
+msgstr "Ай! Больно!"
+
+#: src/ui/home_overlay.cpp
 msgid "Press Circle again to return to the tabs"
 msgstr "Нажмите Circle ещё раз, чтобы вернуться к вкладкам"
 
