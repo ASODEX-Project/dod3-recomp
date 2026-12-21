@@ -541,7 +541,13 @@ void draw_status(const Fonts& fonts, float s, int api)
     const int kind = cellPad_host_kind(0);
     char bat[64];
     ImGui::Text("%s  %s", tr("Controller"), family_name(kind));
-    ImGui::Text("%s  %s", tr("Battery"), battery_text(bat, sizeof bat));
+    battery_text(bat, sizeof bat);
+    const char* bat_value = bat;
+    if (!strncmp(bat, tr("Battery"), strlen(tr("Battery")))) {
+        bat_value = bat + strlen(tr("Battery"));
+        while (*bat_value == ' ') bat_value++;
+    }
+    ImGui::Text("%s  %s", tr("Battery"), bat_value);
 
     float fps = 0, ms = 0, worst = 0;
     dod3_overlay_perf_stats(&fps, &ms, &worst);
@@ -691,22 +697,13 @@ ImTextureData* pad_texture(int family, int* w, int* h)
     return t.tex;
 }
 
-PadTex g_ps5_top, g_ps5_bumper, g_ps5_mask;
+PadTex g_ps5_top;
+PadTex g_ps5_pad[4];   /* source order: left upper, left lower, right upper, right lower */
+bool g_ps5_pads_ready = false;
 
-void fill_mask_shape(std::vector<uint8_t>& rgba, int w, int h, int x0, int y0, int x1, int y1)
+void make_pad_mask(const std::vector<uint8_t>& src, int w, int h, int sx, int sy, PadTex& out)
 {
-    int sx = (x0 + x1) / 2, sy = (y0 + y1) / 2;
-    if (rgba[((size_t)sy * w + sx) * 4 + 3] > 40) {
-        bool found = false;
-        for (int y = y0 + 2; y < y1 - 2 && !found; y++)
-            for (int x = x0 + 2; x < x1 - 2 && !found; x++)
-                if (rgba[((size_t)y * w + x) * 4 + 3] <= 40) {
-                    sx = x;
-                    sy = y;
-                    found = true;
-                }
-        if (!found) return;
-    }
+    std::vector<uint8_t> mask((size_t)w * h * 4, 0);
     std::vector<uint8_t> seen((size_t)w * h);
     std::vector<int> stack = { sy * w + sx };
     seen[(size_t)sy * w + sx] = 1;
@@ -714,37 +711,36 @@ void fill_mask_shape(std::vector<uint8_t>& rgba, int w, int h, int x0, int y0, i
         const int i = stack.back();
         stack.pop_back();
         const int x = i % w, y = i / w;
-        rgba[(size_t)i * 4 + 0] = 255;
-        rgba[(size_t)i * 4 + 1] = 255;
-        rgba[(size_t)i * 4 + 2] = 255;
-        rgba[(size_t)i * 4 + 3] = 255;
+        mask[(size_t)i * 4 + 0] = 255;
+        mask[(size_t)i * 4 + 1] = 255;
+        mask[(size_t)i * 4 + 2] = 255;
+        mask[(size_t)i * 4 + 3] = 255;
         const int nb[4] = { i - 1, i + 1, i - w, i + w };
-        const bool ok[4] = { x > x0, x < x1, y > y0, y < y1 };
+        const bool ok[4] = { x > 0, x < w - 1, y > 0, y < h - 1 };
         for (int k = 0; k < 4; k++) {
             if (!ok[k] || seen[(size_t)nb[k]]) continue;
-            if (rgba[(size_t)nb[k] * 4 + 3] > 40 && rgba[(size_t)nb[k] * 4 + 0] > 40) continue;
+            if (src[(size_t)nb[k] * 4 + 3] > 40) continue;
             seen[(size_t)nb[k]] = 1;
             stack.push_back(nb[k]);
         }
     }
+    out.w = w;
+    out.h = h;
+    out.tex = art_texture(mask, w, h);
+    out.tried = true;
 }
 
-ImTextureData* load_png_tex(PadTex& t, const unsigned char* png, size_t n, bool fill_mask)
+void ensure_ps5_top()
 {
-    if (!t.tried) {
-        t.tried = true;
-        std::vector<uint8_t> file(png, png + n), rgba;
-        if (dod3setup::png_rgba(file, &rgba, &t.w, &t.h) && t.w > 0 && t.h > 0) {
-            if (fill_mask) {
-                fill_mask_shape(rgba, t.w, t.h, 283, 16, 533, 216);
-                fill_mask_shape(rgba, t.w, t.h, 783, 29, 1025, 255);
-                fill_mask_shape(rgba, t.w, t.h, 1276, 15, 1525, 216);
-                fill_mask_shape(rgba, t.w, t.h, 1777, 29, 2018, 255);
-            }
-            t.tex = art_texture(rgba, t.w, t.h);
-        }
-    }
-    return t.tex;
+    if (g_ps5_pads_ready) return;
+    g_ps5_pads_ready = true;
+    std::vector<uint8_t> file(kPadPng_pad_ps5_top_V2, kPadPng_pad_ps5_top_V2 + sizeof kPadPng_pad_ps5_top_V2), rgba;
+    if (!dod3setup::png_rgba(file, &rgba, &g_ps5_top.w, &g_ps5_top.h) || g_ps5_top.w <= 0) return;
+    g_ps5_top.tex = art_texture(rgba, g_ps5_top.w, g_ps5_top.h);
+    g_ps5_top.tried = true;
+    /* Unmirrored V2: left upper scoop, left lower dome, right upper scoop, right lower dome. */
+    const int seed[4][2] = { { 617, 200 }, { 613, 418 }, { 1686, 200 }, { 1690, 418 } };
+    for (int i = 0; i < 4; i++) make_pad_mask(rgba, g_ps5_top.w, g_ps5_top.h, seed[i][0], seed[i][1], g_ps5_pad[i]);
 }
 
 /* The launcher's button-prompt style, when the player picked one. Keyboard
@@ -1059,11 +1055,12 @@ void draw_controller(const Fonts& fonts, float s)
     if (!inside) ImGui::BeginDisabled();
     const float inset = px(14);
     const float avail = ImGui::GetContentRegionAvail().x;
-    const float col_w = std::min(px(220.0f), avail * 0.23f);
-    const float mid_w = std::max(px(260.0f), avail - col_w * 2.0f);
-    const float shoulder_h = g_family == 4 ? px(108) : px(52);
-    const float reset_h = px(30);
-    const float dia_h = std::max(px(180.0f), ImGui::GetContentRegionAvail().y - shoulder_h - reset_h - px(10));
+    const float col_w = std::clamp(avail * 0.24f, px(168.0f), px(280.0f));
+    const float mid_w = std::max(px(220.0f), avail - col_w * 2.0f);
+    const float body_h = ImGui::GetContentRegionAvail().y;
+    const float shoulder_h = g_family == 4 ? std::clamp(body_h * 0.28f, px(88.0f), px(168.0f)) : px(48);
+    const float reset_h = px(28);
+    const float dia_h = std::max(px(160.0f), body_h - shoulder_h - reset_h - px(8));
     const ImVec2 shoulder_o = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(avail, shoulder_h));
     const ImVec2 area = ImGui::GetCursorScreenPos();
@@ -1081,7 +1078,7 @@ void draw_controller(const Fonts& fonts, float s)
             dw = dh * aspect;
         }
     }
-    const ImVec2 img_min(area.x + col_w + (mid_w - dw) * 0.5f, area.y + (dia_h - dh) * 0.72f);
+    const ImVec2 img_min(area.x + col_w + (mid_w - dw) * 0.5f, area.y + (dia_h - dh) * 0.88f);
     const ImVec2 img_size(dw, dh);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (tex)
@@ -1127,10 +1124,8 @@ void draw_controller(const Fonts& fonts, float s)
     chips(kRight, 8, area.x + col_w + mid_w + px(8), true);
 
     if (g_family == 4) {
-        ImTextureData* top = load_png_tex(g_ps5_top, kPadPng_pad_ps5_top, sizeof kPadPng_pad_ps5_top, false);
-        ImTextureData* mask = load_png_tex(g_ps5_mask, kPadPng_pad_ps5_top_bumper_L1_R1_and_Trigger_L2_R2,
-                                           sizeof kPadPng_pad_ps5_top_bumper_L1_R1_and_Trigger_L2_R2, true);
-        float twid = img_size.x, thgt = shoulder_h;
+        ensure_ps5_top();
+        float twid = img_size.x * 0.62f, thgt = shoulder_h;
         if (g_ps5_top.w > 0 && g_ps5_top.h > 0) {
             thgt = twid * (float)g_ps5_top.h / (float)g_ps5_top.w;
             if (thgt > shoulder_h) {
@@ -1140,46 +1135,18 @@ void draw_controller(const Fonts& fonts, float s)
         }
         const ImVec2 top0(img_min.x + (img_size.x - twid) * 0.5f, shoulder_o.y + (shoulder_h - thgt) * 0.5f);
         const ImVec2 top1 = top0 + ImVec2(twid, thgt);
-        if (top)
-            dl->AddImage(top->GetTexRef(), top0, top1, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(236, 236, 240, 255));
-        if (mask && g_ps5_mask.w > 0) {
-            /* Mask order on the sheet: R1, R2, L1, L2. Destinations are the pads on pad_ps5_top.png. */
-            const float src[4][4] = {
-                { 283, 16, 533, 216 }, { 783, 29, 1025, 255 }, { 1276, 15, 1525, 216 }, { 1777, 29, 2018, 255 },
-            };
-            const float dst[4][4] = {
-                { 0.212f, 0.245f, 0.322f, 0.525f }, { 0.220f, 0.560f, 0.316f, 0.828f },
-                { 0.678f, 0.245f, 0.790f, 0.525f }, { 0.684f, 0.560f, 0.780f, 0.828f },
-            };
-            const int ids[4] = { 11, 9, 10, 8 };
-            for (int i = 0; i < 4; i++) {
-                float amount = hot[ids[i]] ? 1.0f : 0.0f;
-                if (ids[i] == 8) amount = std::max(amount, live.trig[0]);
-                if (ids[i] == 9) amount = std::max(amount, live.trig[1]);
-                if (amount <= 0.02f) continue;
-                const ImVec2 a(top0.x + dst[i][0] * twid, top0.y + dst[i][1] * thgt);
-                const ImVec2 b(top0.x + dst[i][2] * twid, top0.y + dst[i][3] * thgt);
-                const ImVec2 uv0(src[i][0] / g_ps5_mask.w, src[i][1] / g_ps5_mask.h);
-                const ImVec2 uv1(src[i][2] / g_ps5_mask.w, src[i][3] / g_ps5_mask.h);
-                dl->AddImage(mask->GetTexRef(), a, b, uv0, uv1, IM_COL32(222, 48, 62, (int)(70 + 160 * amount)));
-            }
-        }
-        ImTextureData* bump = load_png_tex(g_ps5_bumper, kPadPng_ps5_bumper, sizeof kPadPng_ps5_bumper, false);
-        if (bump && g_ps5_bumper.w > 0) {
-            if (hot[10])
-                dl->AddImage(bump->GetTexRef(),
-                             img_min + ImVec2(img_size.x * 0.175f, img_size.y * 0.028f),
-                             img_min + ImVec2(img_size.x * 0.275f, img_size.y * 0.095f),
-                             ImVec2(408.0f / g_ps5_bumper.w, 166.0f / g_ps5_bumper.h),
-                             ImVec2(674.0f / g_ps5_bumper.w, 265.0f / g_ps5_bumper.h),
-                             IM_COL32(222, 48, 62, 210));
-            if (hot[11])
-                dl->AddImage(bump->GetTexRef(),
-                             img_min + ImVec2(img_size.x * 0.725f, img_size.y * 0.028f),
-                             img_min + ImVec2(img_size.x * 0.825f, img_size.y * 0.095f),
-                             ImVec2(1624.0f / g_ps5_bumper.w, 167.0f / g_ps5_bumper.h),
-                             ImVec2(1888.0f / g_ps5_bumper.w, 265.0f / g_ps5_bumper.h),
-                             IM_COL32(222, 48, 62, 210));
+        if (g_ps5_top.tex)
+            dl->AddImage(g_ps5_top.tex->GetTexRef(), top0, top1, ImVec2(1, 0), ImVec2(0, 1), IM_COL32(236, 236, 240, 255));
+        /* Mirrored: left is L2 over L1, right is R2 over R1. Source pads are the opposite side. */
+        const int src_of[4] = { 2, 3, 0, 1 };          /* L2, L1, R2, R1 */
+        const int ids[4] = { 8, 10, 9, 11 };
+        for (int i = 0; i < 4; i++) {
+            float amount = hot[ids[i]] ? 1.0f : 0.0f;
+            if (ids[i] == 8) amount = std::max(amount, live.trig[0]);
+            if (ids[i] == 9) amount = std::max(amount, live.trig[1]);
+            if (amount <= 0.02f || !g_ps5_pad[src_of[i]].tex) continue;
+            dl->AddImage(g_ps5_pad[src_of[i]].tex->GetTexRef(), top0, top1, ImVec2(1, 0), ImVec2(0, 1),
+                         IM_COL32(222, 48, 62, (int)(80 + 150 * amount)));
         }
     } else {
         draw_shoulders(dl, ImVec2(img_min.x, shoulder_o.y), ImVec2(img_size.x, shoulder_h), g_family, hot, live.trig);
@@ -1582,7 +1549,10 @@ void dod3_home_overlay_idle(ImGuiIO& io)
 void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
 {
     if (!g_open.load()) return;
-    const float s = H / 720.0f;
+    /* 720p stays 1:1. Taller windows grow gently so 1440p is not twice the type. */
+    float s = H / 720.0f;
+    if (s > 1.0f) s = 1.0f + (s - 1.0f) * 0.42f;
+    if (s < 0.85f) s = 0.85f;
     auto px = [s](float v) { return v * s; };
 
     ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
