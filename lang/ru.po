@@ -2324,6 +2324,30 @@ msgid "Left / Right: choose | X: confirm | O: cancel"
 msgstr "Влево / Вправо: выбор | X: подтвердить | O: отмена"
 
 #: src/ui/home_overlay.cpp
+msgid "Edit bindings"
+msgstr "Редактирование кнопок"
+
+#: src/ui/home_overlay.cpp
+msgid "Done editing"
+msgstr "Закончить редактирование"
+
+#: src/ui/home_overlay.cpp
+msgid "Press buttons on the controller to test them."
+msgstr "Нажимайте кнопки на геймпаде, чтобы проверить их."
+
+#: src/ui/home_overlay.cpp
+msgid "Apply changes?"
+msgstr "Применить изменения?"
+
+#: src/ui/home_overlay.cpp
+msgid "Test the buttons | Triangle + Up: edit | O x2: exit"
+msgstr "Проверка кнопок | Triangle + Up: правка | O x2: выход"
+
+#: src/ui/home_overlay.cpp
+msgid "X: remap | Triangle + Up: finish | O x2: exit"
+msgstr "X: переназначить | Triangle + Up: закончить | O x2: выход"
+
+#: src/ui/home_overlay.cpp
 msgid "Press Circle again to return to the tabs"
 msgstr "Нажмите Circle ещё раз, чтобы вернуться к вкладкам"
 

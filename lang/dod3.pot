@@ -2310,6 +2310,30 @@ msgid "Left / Right: choose | X: confirm | O: cancel"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "Edit bindings"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Done editing"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press buttons on the controller to test them."
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Apply changes?"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Test the buttons | Triangle + Up: edit | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: remap | Triangle + Up: finish | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Press Circle again to return to the tabs"
 msgstr ""
 
