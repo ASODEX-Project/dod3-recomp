@@ -571,6 +571,7 @@ void draw_cheats(const Fonts& fonts, float s)
     ImGui::Indent(px(8));
     ImGui::TextWrapped("%s", tr("These apply immediately and are saved to dod3.ini. Turning any cheat on marks this session Casual."));
     ImGui::Spacing();
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, px(6));
     for (int i = 0; i < 6; i++) {
         bool on = dod3_cheat_enabled(kCheatKeys[i]);
         ImGui::PushID(i);
@@ -583,6 +584,7 @@ void draw_cheats(const Fonts& fonts, float s)
         ImGui::Spacing();
         ImGui::PopID();
     }
+    ImGui::PopStyleVar();
     ImGui::Unindent(px(8));
     ImGui::PopFont();
 }
@@ -1062,17 +1064,26 @@ void draw_controller(const Fonts& fonts, float s)
     const float col_w = std::clamp(avail * 0.24f, px(168.0f), px(280.0f));
     const float mid_w = std::max(px(220.0f), avail - col_w * 2.0f);
     const float body_h = ImGui::GetContentRegionAvail().y;
-    const float shoulder_h = g_family == 4 ? std::clamp(body_h * 0.28f, px(88.0f), px(168.0f)) : px(48);
+    const float spacing = ImGui::GetStyle().ItemSpacing.y;
+    const float frame_h = ImGui::GetFrameHeight();
+    float shoulder_h = g_family == 4 ? std::clamp(body_h * 0.28f, px(88.0f), px(168.0f)) : px(48);
     const bool show_touch = inside && (g_family == 3 || g_family == 4);
     const bool show_reset = inside && g_edit;
     const int stack_n = (show_touch ? 1 : 0) + (show_reset ? 1 : 0);
     const float stack_gap = px(8);
-    const float stack_h = stack_n ? stack_n * px(32) + (stack_n - 1) * stack_gap + px(12) : px(8);
-    const float dia_h = std::max(px(140.0f), body_h - shoulder_h - stack_h);
+    const float stack_h = stack_n ? stack_n * frame_h + (stack_n - 1) * stack_gap + px(10) : 0.0f;
+    const int dummies = stack_n ? 3 : 2;
+    float dia_h = body_h - shoulder_h - stack_h - spacing * (float)dummies;
+    if (dia_h < px(120.0f)) {
+        shoulder_h = std::max(px(40.0f), shoulder_h - (px(120.0f) - dia_h));
+        dia_h = body_h - shoulder_h - stack_h - spacing * (float)dummies;
+    }
+    dia_h = std::max(px(80.0f), dia_h);
     const ImVec2 shoulder_o = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(avail, shoulder_h));
     const ImVec2 area = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(avail, dia_h));
+    const ImVec2 after_dia = ImGui::GetCursorScreenPos();
 
     int tw = 0, th = 0;
     ImTextureData* tex = pad_texture(g_family, &tw, &th);
@@ -1086,7 +1097,7 @@ void draw_controller(const Fonts& fonts, float s)
             dw = dh * aspect;
         }
     }
-    const ImVec2 img_min(area.x + col_w + (mid_w - dw) * 0.5f, area.y + (dia_h - dh) * 0.42f);
+    const ImVec2 img_min(area.x + col_w + (mid_w - dw) * 0.5f, area.y + std::max(0.0f, dia_h - dh));
     const ImVec2 img_size(dw, dh);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (tex)
@@ -1106,7 +1117,6 @@ void draw_controller(const Fonts& fonts, float s)
             else
                 snprintf(label, sizeof label, "%s: %s", dod3pad::buttons[id],
                          dod3pad::label(g_family, map.physical[id]));
-            const ImVec2 saved = ImGui::GetCursorScreenPos();
             ImGui::SetCursorScreenPos(pos);
             ImGui::PushID(100 + id);
             const bool remapped = map.physical[id] != id;
@@ -1125,11 +1135,12 @@ void draw_controller(const Fonts& fonts, float s)
             hot[id] = inside && (ImGui::IsItemHovered() || (g_edit && ImGui::IsItemFocused()) || g_capture == id ||
                                  (!g_edit && live.down[id]));
             ImGui::PopID();
-            ImGui::SetCursorScreenPos(saved);
         }
     };
     chips(kLeft, 8, area.x, false);
     chips(kRight, 8, area.x + col_w + mid_w + px(8), true);
+    ImGui::SetCursorScreenPos(after_dia);
+    ImGui::Dummy(ImVec2(avail, stack_h));
 
     if (g_family == 4) {
         ensure_ps5_top();
@@ -1245,12 +1256,13 @@ void draw_controller(const Fonts& fonts, float s)
     }
 
     if (stack_n) {
-        const float btn_h = ImGui::GetFrameHeight();
+        const float btn_h = frame_h;
         const float cx = img_min.x + img_size.x * 0.5f;
-        float y = img_min.y + img_size.y + px(8);
         const float stack_draw = stack_n * btn_h + (stack_n - 1) * stack_gap;
-        const float floor_y = area.y + dia_h + stack_h - px(4);
-        if (y + stack_draw > floor_y) y = std::max(img_min.y + img_size.y * 0.62f, floor_y - stack_draw);
+        const float content_bottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y - px(4);
+        float y = after_dia.y;
+        if (y + stack_draw > content_bottom) y = content_bottom - stack_draw;
+        if (y < area.y) y = area.y;
         if (show_touch) {
             const int dup = dod3pad::touch_dup(g_family);
             char label[64];
@@ -1278,8 +1290,8 @@ void draw_controller(const Fonts& fonts, float s)
             }
             focus_ring();
         }
-        ImGui::SetCursorScreenPos(ImVec2(area.x, area.y + dia_h + stack_h));
-        ImGui::Dummy(ImVec2(avail, 0));
+        ImGui::SetCursorScreenPos(ImVec2(after_dia.x, after_dia.y + stack_h));
+        ImGui::Dummy(ImVec2(0, 0));
     }
     if (!inside) ImGui::EndDisabled();
     ImGui::PopFont();
@@ -1581,6 +1593,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(12), px(8)));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(12), px(10)));
     ImGui::PushStyleVar(ImGuiStyleVar_TabRounding, px(11));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, px(8));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.035f, 0.035f, 0.05f, 0.94f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_Tab, ImVec4(1, 1, 1, 0.06f));
@@ -1791,7 +1804,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
         ImGui::PopStyleVar(2);
     }
     ImGui::PopStyleColor(10);
-    ImGui::PopStyleVar(6);
+    ImGui::PopStyleVar(7);
     ImGui::PopFont();
 }
 
