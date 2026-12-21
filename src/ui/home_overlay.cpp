@@ -691,6 +691,62 @@ ImTextureData* pad_texture(int family, int* w, int* h)
     return t.tex;
 }
 
+PadTex g_ps5_top, g_ps5_bumper, g_ps5_mask;
+
+void fill_mask_shape(std::vector<uint8_t>& rgba, int w, int h, int x0, int y0, int x1, int y1)
+{
+    int sx = (x0 + x1) / 2, sy = (y0 + y1) / 2;
+    if (rgba[((size_t)sy * w + sx) * 4 + 3] > 40) {
+        bool found = false;
+        for (int y = y0 + 2; y < y1 - 2 && !found; y++)
+            for (int x = x0 + 2; x < x1 - 2 && !found; x++)
+                if (rgba[((size_t)y * w + x) * 4 + 3] <= 40) {
+                    sx = x;
+                    sy = y;
+                    found = true;
+                }
+        if (!found) return;
+    }
+    std::vector<uint8_t> seen((size_t)w * h);
+    std::vector<int> stack = { sy * w + sx };
+    seen[(size_t)sy * w + sx] = 1;
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        const int x = i % w, y = i / w;
+        rgba[(size_t)i * 4 + 0] = 255;
+        rgba[(size_t)i * 4 + 1] = 255;
+        rgba[(size_t)i * 4 + 2] = 255;
+        rgba[(size_t)i * 4 + 3] = 255;
+        const int nb[4] = { i - 1, i + 1, i - w, i + w };
+        const bool ok[4] = { x > x0, x < x1, y > y0, y < y1 };
+        for (int k = 0; k < 4; k++) {
+            if (!ok[k] || seen[(size_t)nb[k]]) continue;
+            if (rgba[(size_t)nb[k] * 4 + 3] > 40 && rgba[(size_t)nb[k] * 4 + 0] > 40) continue;
+            seen[(size_t)nb[k]] = 1;
+            stack.push_back(nb[k]);
+        }
+    }
+}
+
+ImTextureData* load_png_tex(PadTex& t, const unsigned char* png, size_t n, bool fill_mask)
+{
+    if (!t.tried) {
+        t.tried = true;
+        std::vector<uint8_t> file(png, png + n), rgba;
+        if (dod3setup::png_rgba(file, &rgba, &t.w, &t.h) && t.w > 0 && t.h > 0) {
+            if (fill_mask) {
+                fill_mask_shape(rgba, t.w, t.h, 283, 16, 533, 216);
+                fill_mask_shape(rgba, t.w, t.h, 783, 29, 1025, 255);
+                fill_mask_shape(rgba, t.w, t.h, 1276, 15, 1525, 216);
+                fill_mask_shape(rgba, t.w, t.h, 1777, 29, 2018, 255);
+            }
+            t.tex = art_texture(rgba, t.w, t.h);
+        }
+    }
+    return t.tex;
+}
+
 /* The launcher's button-prompt style, when the player picked one. Keyboard
  * and Auto leave the diagram to the pad that is plugged in. */
 int prompt_family()
@@ -829,15 +885,15 @@ void draw_dpad_shield(ImDrawList* dl, ImVec2 c, float r, int id, float amount)
     const float ca = std::cos(dir), sa = std::sin(dir);
     auto rot = [&](float x, float y) { return ImVec2(c.x + x * ca - y * sa, c.y + x * sa + y * ca); };
     ImVec2 pts[10];
-    pts[0] = rot(r * 0.95f, 0);
-    pts[1] = rot(r * 0.42f, r * 0.62f);
-    pts[2] = rot(-r * 0.15f, r * 0.78f);
-    pts[3] = rot(-r * 0.72f, r * 0.55f);
-    pts[4] = rot(-r * 0.95f, r * 0.18f);
-    pts[5] = rot(-r * 0.95f, -r * 0.18f);
-    pts[6] = rot(-r * 0.72f, -r * 0.55f);
-    pts[7] = rot(-r * 0.15f, -r * 0.78f);
-    pts[8] = rot(r * 0.42f, -r * 0.62f);
+    pts[0] = rot(r * 1.12f, 0);
+    pts[1] = rot(r * 0.50f, r * 0.74f);
+    pts[2] = rot(-r * 0.18f, r * 0.92f);
+    pts[3] = rot(-r * 0.86f, r * 0.66f);
+    pts[4] = rot(-r * 1.12f, r * 0.22f);
+    pts[5] = rot(-r * 1.12f, -r * 0.22f);
+    pts[6] = rot(-r * 0.86f, -r * 0.66f);
+    pts[7] = rot(-r * 0.18f, -r * 0.92f);
+    pts[8] = rot(r * 0.50f, -r * 0.74f);
     const int alpha = (int)(40 + 150 * amount);
     dl->AddConvexPolyFilled(pts, 9, IM_COL32(222, 48, 62, alpha));
     dl->AddPolyline(pts, 9, IM_COL32(255, 220, 224, (int)(80 + 160 * amount)), ImDrawFlags_Closed, 1.5f);
@@ -1001,13 +1057,13 @@ void draw_controller(const Fonts& fonts, float s)
     if (!inside || g_edit) live = LivePad{};
     dod3pad::Map map = dod3pad::live(g_family);
     if (!inside) ImGui::BeginDisabled();
+    const float inset = px(14);
     const float avail = ImGui::GetContentRegionAvail().x;
-    const float col_w = std::min(px(230.0f), avail * 0.24f);
-    const float mid_w = std::max(px(280.0f), avail - col_w * 2.0f);
-    const float shoulder_h = g_family == 4 ? px(96) : px(58);
-    const float reset_h = px(36);
-    const float touch_h = (g_family == 3 || g_family == 4) ? px(32) : 0.0f;
-    const float dia_h = std::max(px(200.0f), ImGui::GetContentRegionAvail().y - shoulder_h - reset_h - touch_h - px(18));
+    const float col_w = std::min(px(220.0f), avail * 0.23f);
+    const float mid_w = std::max(px(260.0f), avail - col_w * 2.0f);
+    const float shoulder_h = g_family == 4 ? px(108) : px(52);
+    const float reset_h = px(30);
+    const float dia_h = std::max(px(180.0f), ImGui::GetContentRegionAvail().y - shoulder_h - reset_h - px(10));
     const ImVec2 shoulder_o = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(avail, shoulder_h));
     const ImVec2 area = ImGui::GetCursorScreenPos();
@@ -1035,11 +1091,11 @@ void draw_controller(const Fonts& fonts, float s)
     static const int kRight[] = { 9, 11, 12, 13, 14, 15, 2, 3 };
     bool hot[16] = {};
     auto chips = [&](const int* ids, int n, float x, bool right) {
-        const float gap = 6.0f;
+        const float gap = 4.0f;
         const float h = (dia_h - px(gap) * (n - 1)) / n;
         for (int i = 0; i < n; i++) {
             const int id = ids[i];
-            const ImVec2 pos(x, area.y + i * (h + px(gap)));
+            const ImVec2 pos(x + (right ? -inset : inset), area.y + i * (h + px(gap)));
             char label[64];
             if (g_capture == id) snprintf(label, sizeof label, "%s: ...", dod3pad::buttons[id]);
             else
@@ -1054,7 +1110,7 @@ void draw_controller(const Fonts& fonts, float s)
             if (lit) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.35f, 0.40f, 1));
             if (live_pill) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.12f, 0.16f, 0.85f));
             if (inside && g_edit && i == 0 && id == kLeft[0]) take_focus(kController);
-            if (ImGui::Button(label, ImVec2(col_w - px(8), h)) && inside && g_edit) {
+            if (ImGui::Button(label, ImVec2(col_w - inset - px(8), h)) && inside && g_edit) {
                 g_capture = id;
                 g_capture_ready = false;
             }
@@ -1070,7 +1126,64 @@ void draw_controller(const Fonts& fonts, float s)
     chips(kLeft, 8, area.x, false);
     chips(kRight, 8, area.x + col_w + mid_w + px(8), true);
 
-    draw_shoulders(dl, ImVec2(img_min.x, shoulder_o.y), ImVec2(img_size.x, shoulder_h), g_family, hot, live.trig);
+    if (g_family == 4) {
+        ImTextureData* top = load_png_tex(g_ps5_top, kPadPng_pad_ps5_top, sizeof kPadPng_pad_ps5_top, false);
+        ImTextureData* mask = load_png_tex(g_ps5_mask, kPadPng_pad_ps5_top_bumper_L1_R1_and_Trigger_L2_R2,
+                                           sizeof kPadPng_pad_ps5_top_bumper_L1_R1_and_Trigger_L2_R2, true);
+        float twid = img_size.x, thgt = shoulder_h;
+        if (g_ps5_top.w > 0 && g_ps5_top.h > 0) {
+            thgt = twid * (float)g_ps5_top.h / (float)g_ps5_top.w;
+            if (thgt > shoulder_h) {
+                thgt = shoulder_h;
+                twid = thgt * (float)g_ps5_top.w / (float)g_ps5_top.h;
+            }
+        }
+        const ImVec2 top0(img_min.x + (img_size.x - twid) * 0.5f, shoulder_o.y + (shoulder_h - thgt) * 0.5f);
+        const ImVec2 top1 = top0 + ImVec2(twid, thgt);
+        if (top)
+            dl->AddImage(top->GetTexRef(), top0, top1, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(236, 236, 240, 255));
+        if (mask && g_ps5_mask.w > 0) {
+            /* Mask order on the sheet: R1, R2, L1, L2. Destinations are the pads on pad_ps5_top.png. */
+            const float src[4][4] = {
+                { 283, 16, 533, 216 }, { 783, 29, 1025, 255 }, { 1276, 15, 1525, 216 }, { 1777, 29, 2018, 255 },
+            };
+            const float dst[4][4] = {
+                { 0.212f, 0.245f, 0.322f, 0.525f }, { 0.220f, 0.560f, 0.316f, 0.828f },
+                { 0.678f, 0.245f, 0.790f, 0.525f }, { 0.684f, 0.560f, 0.780f, 0.828f },
+            };
+            const int ids[4] = { 11, 9, 10, 8 };
+            for (int i = 0; i < 4; i++) {
+                float amount = hot[ids[i]] ? 1.0f : 0.0f;
+                if (ids[i] == 8) amount = std::max(amount, live.trig[0]);
+                if (ids[i] == 9) amount = std::max(amount, live.trig[1]);
+                if (amount <= 0.02f) continue;
+                const ImVec2 a(top0.x + dst[i][0] * twid, top0.y + dst[i][1] * thgt);
+                const ImVec2 b(top0.x + dst[i][2] * twid, top0.y + dst[i][3] * thgt);
+                const ImVec2 uv0(src[i][0] / g_ps5_mask.w, src[i][1] / g_ps5_mask.h);
+                const ImVec2 uv1(src[i][2] / g_ps5_mask.w, src[i][3] / g_ps5_mask.h);
+                dl->AddImage(mask->GetTexRef(), a, b, uv0, uv1, IM_COL32(222, 48, 62, (int)(70 + 160 * amount)));
+            }
+        }
+        ImTextureData* bump = load_png_tex(g_ps5_bumper, kPadPng_ps5_bumper, sizeof kPadPng_ps5_bumper, false);
+        if (bump && g_ps5_bumper.w > 0) {
+            if (hot[10])
+                dl->AddImage(bump->GetTexRef(),
+                             img_min + ImVec2(img_size.x * 0.175f, img_size.y * 0.028f),
+                             img_min + ImVec2(img_size.x * 0.275f, img_size.y * 0.095f),
+                             ImVec2(408.0f / g_ps5_bumper.w, 166.0f / g_ps5_bumper.h),
+                             ImVec2(674.0f / g_ps5_bumper.w, 265.0f / g_ps5_bumper.h),
+                             IM_COL32(222, 48, 62, 210));
+            if (hot[11])
+                dl->AddImage(bump->GetTexRef(),
+                             img_min + ImVec2(img_size.x * 0.725f, img_size.y * 0.028f),
+                             img_min + ImVec2(img_size.x * 0.825f, img_size.y * 0.095f),
+                             ImVec2(1624.0f / g_ps5_bumper.w, 167.0f / g_ps5_bumper.h),
+                             ImVec2(1888.0f / g_ps5_bumper.w, 265.0f / g_ps5_bumper.h),
+                             IM_COL32(222, 48, 62, 210));
+        }
+    } else {
+        draw_shoulders(dl, ImVec2(img_min.x, shoulder_o.y), ImVec2(img_size.x, shoulder_h), g_family, hot, live.trig);
+    }
 
     for (int id = 0; id < 16; id++) {
         if (id == 1 || id == 2 || id == 8 || id == 9 || id == 10 || id == 11) continue;
@@ -1084,7 +1197,7 @@ void draw_controller(const Fonts& fonts, float s)
             draw_tilted_pill(dl, at, m.hw * img_size.x, m.hh * img_size.y, ang, amount);
             continue;
         }
-        if (id >= 4 && id <= 7) draw_dpad_shield(dl, at, m.hw * img_size.x * 1.15f, id, amount);
+        if (id >= 4 && id <= 7) draw_dpad_shield(dl, at, m.hw * img_size.x * 1.38f, id, amount);
         else draw_glow(dl, at, m.hw * img_size.x, m.hh * img_size.y, id, amount);
         if (id >= 12)
             draw_face_mark(dl, at, m.hw * img_size.x * 0.92f, g_family, id,
@@ -1101,52 +1214,94 @@ void draw_controller(const Fonts& fonts, float s)
     }
 
     if (inside && !g_edit && (g_family == 3 || g_family == 4)) {
-        bool touch = false;
+        static float pet_x = -1, pet_dist = 0;
+        static int pet_dir = 0, pet_turns = 0;
+        static uint64_t purr_until = 0;
+        bool click = false, finger = false;
+        float fx = 0;
         if (SDL_Gamepad* gp = pad0()) {
-            touch = SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_TOUCHPAD);
+            click = SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_TOUCHPAD);
             const int pads = SDL_GetNumGamepadTouchpads(gp);
-            for (int p = 0; p < pads && !touch; p++) {
+            for (int p = 0; p < pads && !finger; p++) {
                 const int fingers = SDL_GetNumGamepadTouchpadFingers(gp, p);
-                for (int f = 0; f < fingers && !touch; f++) {
+                for (int f = 0; f < fingers; f++) {
                     bool down = false;
-                    if (SDL_GetGamepadTouchpadFinger(gp, p, f, &down, nullptr, nullptr, nullptr) && down) touch = true;
+                    float x = 0;
+                    if (SDL_GetGamepadTouchpadFinger(gp, p, f, &down, &x, nullptr, nullptr) && down) {
+                        finger = true;
+                        fx = x;
+                        break;
+                    }
                 }
             }
         }
-        if (touch) {
+        if (finger && !click) {
+            if (pet_x >= 0) {
+                const float dx = fx - pet_x;
+                pet_dist += std::fabs(dx);
+                const int dir = dx > 0.01f ? 1 : dx < -0.01f ? -1 : 0;
+                if (dir && pet_dir && dir != pet_dir) pet_turns++;
+                if (dir) pet_dir = dir;
+            }
+            pet_x = fx;
+            if (pet_turns >= 2 || pet_dist > 1.4f) purr_until = dod3_now_us() + 2500000;
+        } else if (!finger) {
+            pet_x = -1;
+            pet_dist = 0;
+            pet_dir = 0;
+            pet_turns = 0;
+        }
+        const char* bubble = nullptr;
+        ImU32 edge = kCrimson;
+        if (click) bubble = tr("Ow! That hurts!");
+        else if (dod3_now_us() < purr_until) {
+            bubble = tr("purrr");
+            edge = IM_COL32(232, 168, 96, 255);
+        }
+        if (bubble) {
             const ImVec2 pad_c(img_min.x + img_size.x * 0.50f, img_min.y + img_size.y * 0.20f);
-            const char* ow = tr("Ow! That hurts!");
-            const ImVec2 ts = ImGui::CalcTextSize(ow);
+            const ImVec2 ts = ImGui::CalcTextSize(bubble);
             const ImVec2 a(pad_c.x - ts.x * 0.5f - px(10), pad_c.y - ts.y - px(16));
             const ImVec2 b(pad_c.x + ts.x * 0.5f + px(10), pad_c.y - px(4));
             dl->AddRectFilled(a, b, IM_COL32(28, 16, 20, 230), px(8));
-            dl->AddRect(a, b, kCrimson, px(8), 0, 1.6f);
-            dl->AddText(ImVec2(a.x + px(10), a.y + px(5)), IM_COL32(255, 236, 238, 255), ow);
+            dl->AddRect(a, b, edge, px(8), 0, 1.6f);
+            dl->AddText(ImVec2(a.x + px(10), a.y + px(5)), IM_COL32(255, 236, 238, 255), bubble);
         }
     }
 
-    if ((g_family == 3 || g_family == 4) && inside) {
-        const int dup = dod3pad::touch_dup(g_family);
-        char label[64];
-        if (g_capture_touch) snprintf(label, sizeof label, "%s: ...", tr("Touchpad"));
-        else if (dup < 0) snprintf(label, sizeof label, "%s: %s", tr("Touchpad"), tr("Empty"));
-        else snprintf(label, sizeof label, "%s: %s", tr("Touchpad"), dod3pad::label(g_family, dup));
-        if (ImGui::Button(label, ImVec2(px(220), 0)) && g_edit) {
-            g_capture_touch = 1;
-            g_capture_ready = false;
-        }
-        if (g_edit) focus_ring();
-    }
-
-    ImGui::Spacing();
     if (inside && g_edit) {
-        if (ImGui::Button(tr("Reset Controller"), ImVec2(px(280), 0))) {
+        const float row_y = ImGui::GetCursorScreenPos().y;
+        if (g_family == 3 || g_family == 4) {
+            const int dup = dod3pad::touch_dup(g_family);
+            char label[64];
+            if (g_capture_touch) snprintf(label, sizeof label, "%s: ...", tr("Touchpad"));
+            else if (dup < 0) snprintf(label, sizeof label, "%s: %s", tr("Touchpad"), tr("Empty"));
+            else snprintf(label, sizeof label, "%s: %s", tr("Touchpad"), dod3pad::label(g_family, dup));
+            ImGui::SetCursorScreenPos(ImVec2(area.x + inset, row_y));
+            if (ImGui::Button(label, ImVec2(px(200), 0))) {
+                g_capture_touch = 1;
+                g_capture_ready = false;
+            }
+            focus_ring();
+            ImGui::SameLine();
+        } else {
+            ImGui::SetCursorScreenPos(ImVec2(area.x + (avail - px(240)) * 0.5f, row_y));
+        }
+        if (ImGui::Button(tr("Reset Controller"), ImVec2(px(240), 0))) {
             save_map(g_family, {});
             save_touch(g_family, -1);
         }
         focus_ring();
+    } else if ((g_family == 3 || g_family == 4) && inside) {
+        const int dup = dod3pad::touch_dup(g_family);
+        char label[64];
+        if (dup < 0) snprintf(label, sizeof label, "%s: %s", tr("Touchpad"), tr("Empty"));
+        else snprintf(label, sizeof label, "%s: %s", tr("Touchpad"), dod3pad::label(g_family, dup));
+        ImGui::BeginDisabled();
+        ImGui::Button(label, ImVec2(px(200), 0));
+        ImGui::EndDisabled();
     } else {
-        ImGui::Dummy(ImVec2(px(280), px(28)));
+        ImGui::Dummy(ImVec2(px(200), px(24)));
     }
     if (!inside) ImGui::EndDisabled();
     ImGui::PopFont();

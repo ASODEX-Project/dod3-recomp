@@ -2360,6 +2360,10 @@ msgid "Ow! That hurts!"
 msgstr "Ай! Больно!"
 
 #: src/ui/home_overlay.cpp
+msgid "purrr"
+msgstr "мррр"
+
+#: src/ui/home_overlay.cpp
 msgid "Press Circle again to return to the tabs"
 msgstr "Нажмите Circle ещё раз, чтобы вернуться к вкладкам"
 

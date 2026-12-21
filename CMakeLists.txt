@@ -1114,6 +1114,14 @@ foreach(_pad ps5 ps4 ps3 xbox switch)
     string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _bytes "${_hex}")
     string(APPEND _pad_h "static const unsigned char kPadPng_${_pad}[] = {${_bytes}};\n")
 endforeach()
+foreach(_extra pad_ps5_top ps5_bumper pad_ps5_top_bumper_L1_R1_and_Trigger_L2_R2)
+    set(_png "${CMAKE_CURRENT_SOURCE_DIR}/src/res/${_extra}.png")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_png}")
+    file(READ "${_png}" _hex HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _bytes "${_hex}")
+    string(MAKE_C_IDENTIFIER "${_extra}" _id)
+    string(APPEND _pad_h "static const unsigned char kPadPng_${_id}[] = {${_bytes}};\n")
+endforeach()
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/gen/pad_sprites.h" CONTENT "${_pad_h}" @ONLY)
 
 # app.rc carries the icon and the version block, and needs a resource
@@ -1289,6 +1297,13 @@ if(NOT APPLE AND NOT DOD3_HOST_CONSOLE)
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     "${CMAKE_CURRENT_SOURCE_DIR}/src/res/pad_${_pad}.png"
                     "$<TARGET_FILE_DIR:${PROJECT_NAME}>/pad_${_pad}.png"
+            VERBATIM)
+    endforeach()
+    foreach(_extra pad_ps5_top ps5_bumper pad_ps5_top_bumper_L1_R1_and_Trigger_L2_R2)
+        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${CMAKE_CURRENT_SOURCE_DIR}/src/res/${_extra}.png"
+                    "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${_extra}.png"
             VERBATIM)
     endforeach()
 endif()
