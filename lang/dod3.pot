@@ -2242,7 +2242,7 @@ msgid "Home"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "PS / Home opens and closes this overlay"
+msgid "PS / Home / Circle: close"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
@@ -2255,6 +2255,10 @@ msgstr ""
 
 #: src/ui/home_overlay.cpp
 msgid "Quick Actions"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "L1 / R1: switch tabs"
 msgstr ""
 
 #: src/ui/launcher.cpp

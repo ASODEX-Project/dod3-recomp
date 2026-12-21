@@ -2242,8 +2242,8 @@ msgid "Home"
 msgstr "Accueil"
 
 #: src/ui/home_overlay.cpp
-msgid "PS / Home opens and closes this overlay"
-msgstr "PS / Début ouvre et ferme cet overlay"
+msgid "PS / Home / Circle: close"
+msgstr "PS / Accueil / Rond: fermer"
 
 #: src/ui/home_overlay.cpp
 msgid "Status"
@@ -2256,6 +2256,10 @@ msgstr "Succès"
 #: src/ui/home_overlay.cpp
 msgid "Quick Actions"
 msgstr "Actions rapides"
+
+#: src/ui/home_overlay.cpp
+msgid "L1 / R1: switch tabs"
+msgstr "L1 / R1: changer d'onglet"
 
 #: src/ui/launcher.cpp
 msgid "Display"
@@ -5326,3 +5330,5 @@ msgstr "Le portage et votre jeu installé, en un seul dossier pour une PlayStati
 #~ msgstr "Console conserve la vitesse du stick quel que soit le nombre d'images par seconde."
 #~ msgid "Auto (80 ms)"
 #~ msgstr "Auto (80 ms)"
+#~ msgid "PS / Home opens and closes this overlay"
+#~ msgstr "PS / Début ouvre et ferme cet overlay"

@@ -71,6 +71,7 @@ bool g_esc_prev = false;
 bool g_circle_prev = false;
 uint64_t g_toggle_lock_us = 0;
 int g_tab = kStatus;
+int g_tab_req = -1;          /* one frame: BeginTabItem selects this tab, then it is cleared */
 int g_family = 1;
 int g_capture = -1;          /* game button waiting for a replacement, or -1 */
 bool g_capture_ready = false;
@@ -140,9 +141,11 @@ bool key_named(const char* name)
 
 uint16_t pad_bits()
 {
-    uint16_t b = dod3_freecam_pad_buttons();
+    /* Live host pad. The guest's last report freezes while the overlay pauses
+     * the game, so shoulders and the D-pad are read here, not from that copy. */
     SDL_Gamepad* g = pad0();
-    if (!g) return b;
+    if (!g) return dod3_freecam_pad_buttons();
+    uint16_t b = 0;
     auto on = [&](SDL_GamepadButton btn, uint16_t bit) {
         if (SDL_GetGamepadButton(g, btn)) b |= bit;
     };
@@ -199,6 +202,7 @@ void set_open(bool on)
     if (was == on) return;
     g_toggle_lock_us = dod3_now_us() + 200000;
     g_capture = -1;
+    g_pad_prev = pad_bits();   /* a button already held does not also change tabs */
     fprintf(stderr, "[home] overlay %s\n", on ? "open" : "closed");
 }
 
@@ -300,6 +304,7 @@ bool overlay_mouse(const rsx_overlay_frame* f, float* mx, float* my, bool* lmb, 
     DWORD pid = 0;
     if (fg) GetWindowThreadProcessId(fg, &pid);
     if (!fg || pid != GetCurrentProcessId()) return false;
+    if (!g_prev_interactive) PostMessageA(fg, WM_SETCURSOR, (WPARAM)fg, MAKELPARAM(HTCLIENT, WM_MOUSEMOVE));
     POINT pt{};
     RECT rc{};
     GetCursorPos(&pt);
@@ -545,9 +550,11 @@ void dod3_home_overlay_begin_frame(const rsx_overlay_frame* f, ImGuiIO& io)
     io.AddKeyEvent(ImGuiKey_GamepadDpadRight, (b & kRight) != 0);
     io.AddKeyEvent(ImGuiKey_GamepadFaceDown, (b & kCross) != 0);
     io.AddKeyEvent(ImGuiKey_GamepadFaceRight, (b & kCircle) != 0);
-    io.AddKeyEvent(ImGuiKey_GamepadL1, (b & kL1) != 0);
-    io.AddKeyEvent(ImGuiKey_GamepadR1, (b & kR1) != 0);
-    if (g_capture < 0 && (pressed & (kL1 | kR1))) g_tab = (g_tab + ((pressed & kR1) ? 1 : kTabs - 1)) % kTabs;
+    /* L1 / R1 are the tab bumpers, not ImGui navigation. A remap capture keeps them. */
+    if (g_capture < 0 && (pressed & (kL1 | kR1))) {
+        g_tab = (g_tab + ((pressed & kR1) ? 1 : kTabs - 1)) % kTabs;
+        g_tab_req = g_tab;
+    }
 
     feed_key(io, ImGuiKey_UpArrow, "Up");
     feed_key(io, ImGuiKey_DownArrow, "Down");
@@ -594,20 +601,18 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     const float s = H / 720.0f;
     auto px = [s](float v) { return v * s; };
 
-    ImDrawList* bg = ImGui::GetBackgroundDrawList();
-    bg->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(0, 0, 0, 140));
-
-    const float panel_w = std::min(W - px(48), px(860));
-    const float panel_h = std::min(H - px(48), px(620));
-    ImGui::SetNextWindowPos(ImVec2((W - panel_w) * 0.5f, (H - panel_h) * 0.5f), ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(panel_w, panel_h), ImGuiCond_Always);
-    ImGui::PushFont(fonts.regular, px(14));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, px(14));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(18), px(16)));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.05f, 0.05f, 0.07f, 0.96f));
-    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1, 1, 1, 0.12f));
+    ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(W, H), ImGuiCond_Always);
+    ImGui::PushFont(fonts.regular, px(15));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(36), px(22)));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(12), px(8)));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(12), px(10)));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.035f, 0.035f, 0.05f, 0.94f));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_Tab, ImVec4(1, 1, 1, 0.06f));
-    ImGui::PushStyleColor(ImGuiCol_TabSelected, ImVec4(0.77f, 0.12f, 0.18f, 0.85f));
+    ImGui::PushStyleColor(ImGuiCol_TabSelected, ImVec4(0.77f, 0.12f, 0.18f, 0.92f));
     ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.77f, 0.12f, 0.18f, 0.45f));
     ImGui::PushStyleColor(ImGuiCol_CheckMark, ImVec4(0.92f, 0.26f, 0.31f, 1));
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1, 1, 1, 0.09f));
@@ -616,23 +621,46 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     ImGui::Begin("##home", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings);
-    ImGui::PushFont(fonts.display, px(22));
+
+    const auto now = std::chrono::system_clock::now();
+    const time_t clock_t = std::chrono::system_clock::to_time_t(now);
+    struct tm tmv {};
+#ifdef _WIN32
+    localtime_s(&tmv, &clock_t);
+#else
+    localtime_r(&clock_t, &tmv);
+#endif
+    char clock[16], bat[64];
+    snprintf(clock, sizeof clock, "%02d:%02d:%02d", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
+    battery_text(bat, sizeof bat);
+    const int kind = cellPad_host_kind(0);
+
+    ImGui::PushFont(fonts.display, px(28));
     ImGui::TextUnformatted(trc("overlay", "Home"));
     ImGui::PopFont();
     ImGui::SameLine();
-    ImGui::PushFont(fonts.regular, px(12));
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + px(6));
-    ImGui::TextColored(ImVec4(0.68f, 0.66f, 0.72f, 1), "%s", tr("PS / Home opens and closes this overlay"));
+    ImGui::PushFont(fonts.semibold, px(18));
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + px(8));
+    ImGui::TextColored(ImVec4(0.95f, 0.93f, 0.90f, 1), "  %s", clock);
     ImGui::PopFont();
-    ImGui::Separator();
+    ImGui::SameLine();
+    ImGui::PushFont(fonts.regular, px(14));
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + px(4));
+    ImGui::TextColored(ImVec4(0.72f, 0.70f, 0.74f, 1), "   %s  %s", family_name(kind), bat);
+    ImGui::SameLine(ImGui::GetWindowWidth() - px(36) - ImGui::CalcTextSize(tr("PS / Home / Circle: close")).x);
+    ImGui::TextColored(ImVec4(0.62f, 0.60f, 0.66f, 1), "%s", tr("PS / Home / Circle: close"));
+    ImGui::PopFont();
 
+    ImGui::PushFont(fonts.semibold, px(15));
     const char* tabs[kTabs] = { tr("Status"), tr("Achievements"), tr("Cheats"), tr("Controller"), tr("Quick Actions") };
+    const float footer = px(28);
     if (ImGui::BeginTabBar("##hometabs")) {
         for (int i = 0; i < kTabs; i++) {
-            ImGuiTabItemFlags fl = (g_tab == i) ? ImGuiTabItemFlags_SetSelected : 0;
+            ImGuiTabItemFlags fl = (g_tab_req == i) ? ImGuiTabItemFlags_SetSelected : 0;
             if (ImGui::BeginTabItem(tabs[i], nullptr, fl)) {
                 g_tab = i;
-                ImGui::BeginChild("##tabbody", ImVec2(0, -px(8)), ImGuiChildFlags_None);
+                ImGui::PushFont(fonts.regular, px(15));
+                ImGui::BeginChild("##tabbody", ImVec2(0, -footer), ImGuiChildFlags_None);
                 if (i == kStatus) draw_status(fonts, s, api);
                 else if (i == kAchievements) {
                     if (!g_trophies_started) {
@@ -652,14 +680,20 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                 else if (i == kController) draw_controller(fonts, s);
                 else draw_actions(fonts, s);
                 ImGui::EndChild();
+                ImGui::PushFont(fonts.regular, px(13));
+                ImGui::TextColored(ImVec4(0.62f, 0.60f, 0.66f, 1), "%s", tr("L1 / R1: switch tabs"));
+                ImGui::PopFont();
+                ImGui::PopFont();
                 ImGui::EndTabItem();
             }
         }
         ImGui::EndTabBar();
     }
+    g_tab_req = -1;
+    ImGui::PopFont();
     ImGui::End();
     ImGui::PopStyleColor(8);
-    ImGui::PopStyleVar(2);
+    ImGui::PopStyleVar(5);
     ImGui::PopFont();
 }
 

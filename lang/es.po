@@ -2242,8 +2242,8 @@ msgid "Home"
 msgstr "Inicio"
 
 #: src/ui/home_overlay.cpp
-msgid "PS / Home opens and closes this overlay"
-msgstr "PS / Inicio abre y cierra este overlay"
+msgid "PS / Home / Circle: close"
+msgstr "PS / Inicio / Círculo: cerrar"
 
 #: src/ui/home_overlay.cpp
 msgid "Status"
@@ -2256,6 +2256,10 @@ msgstr "Logros"
 #: src/ui/home_overlay.cpp
 msgid "Quick Actions"
 msgstr "Acciones rápidas"
+
+#: src/ui/home_overlay.cpp
+msgid "L1 / R1: switch tabs"
+msgstr "L1 / R1: cambiar de pestaña"
 
 #: src/ui/launcher.cpp
 msgid "Display"
@@ -5326,3 +5330,5 @@ msgstr "El port y tu juego instalado, en una sola carpeta para una PlayStation 5
 #~ msgstr "Consola mantiene la velocidad del joystick a cualquier tasa de fotogramas."
 #~ msgid "Auto (80 ms)"
 #~ msgstr "Auto (80 ms)"
+#~ msgid "PS / Home opens and closes this overlay"
+#~ msgstr "PS / Inicio abre y cierra este overlay"

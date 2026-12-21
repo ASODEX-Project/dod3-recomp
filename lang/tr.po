@@ -2242,8 +2242,8 @@ msgid "Home"
 msgstr "Ana menü"
 
 #: src/ui/home_overlay.cpp
-msgid "PS / Home opens and closes this overlay"
-msgstr "PS / Home bu katmanı açar ve kapatır"
+msgid "PS / Home / Circle: close"
+msgstr "PS / Home / Circle: kapat"
 
 #: src/ui/home_overlay.cpp
 msgid "Status"
@@ -2256,6 +2256,10 @@ msgstr "Başarımlar"
 #: src/ui/home_overlay.cpp
 msgid "Quick Actions"
 msgstr "Hızlı işlemler"
+
+#: src/ui/home_overlay.cpp
+msgid "L1 / R1: switch tabs"
+msgstr "L1 / R1: sekmeleri değiştir"
 
 #: src/ui/launcher.cpp
 msgid "Display"
@@ -5245,3 +5249,5 @@ msgstr "Uyarlama ve kurulu oyununuz, PlayStation 5 için tek bir klasörde."
 #~ msgstr "Konsol seçeneği, analog çubukla kamera dönüş hızını FPS'ten bağımsız tutar."
 #~ msgid "Auto (80 ms)"
 #~ msgstr "Otomatik (80 ms)"
+#~ msgid "PS / Home opens and closes this overlay"
+#~ msgstr "PS / Home bu katmanı açar ve kapatır"

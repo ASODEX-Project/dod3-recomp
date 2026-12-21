@@ -855,9 +855,10 @@ settings are in dod3.ini and in docs/FREECAM.md (in the project's
 repository).
 
 The Home overlay opens with the controller's PS / Guide button, or with the
-Home key (not Shift+Tab, which Steam uses). The game pauses while it is
-open. Circle / B, Esc, Home, PS / Guide, or Resume / Close Overlay close
-it. The overlay shows the clock, controller and battery, FPS, achievements,
+Home key (not Shift+Tab, which Steam uses). It fills the window. The game
+pauses while it is open. L1 and R1 change its tabs. Circle / B, Esc, Home,
+PS / Guide, or Resume / Close Overlay close it. The overlay shows the
+clock, controller and battery, FPS, achievements,
 live cheats, controller remapping, and quick actions. Display and graphics
 settings stay in the game's own Settings menus.
 

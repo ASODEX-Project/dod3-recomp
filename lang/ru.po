@@ -2256,8 +2256,8 @@ msgid "Home"
 msgstr "Главное меню"
 
 #: src/ui/home_overlay.cpp
-msgid "PS / Home opens and closes this overlay"
-msgstr "PS / Home открывает и закрывает этот оверлей"
+msgid "PS / Home / Circle: close"
+msgstr "PS / Home / Circle: закрыть"
 
 #: src/ui/home_overlay.cpp
 msgid "Status"
@@ -2270,6 +2270,10 @@ msgstr "Достижения"
 #: src/ui/home_overlay.cpp
 msgid "Quick Actions"
 msgstr "Быстрые действия"
+
+#: src/ui/home_overlay.cpp
+msgid "L1 / R1: switch tabs"
+msgstr "L1 / R1: смена вкладок"
 
 #: src/ui/launcher.cpp
 msgid "Display"
@@ -5365,3 +5369,5 @@ msgstr "Порт и установленная игра одной папкой 
 #~ msgstr "Как на консоли: скорость стика одинакова при любой частоте кадров."
 #~ msgid "Auto (80 ms)"
 #~ msgstr "Авто (80 мс)"
+#~ msgid "PS / Home opens and closes this overlay"
+#~ msgstr "PS / Home открывает и закрывает этот оверлей"
