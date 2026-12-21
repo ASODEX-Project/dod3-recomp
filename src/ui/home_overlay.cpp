@@ -1549,6 +1549,9 @@ void dod3_home_overlay_idle(ImGuiIO& io)
 void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
 {
     if (!g_open.load()) return;
+    /* PushFont sizes below are already in pixels. FontScaleMain must stay 1
+     * or those sizes are multiplied a second time. */
+    ImGui::GetStyle().FontScaleMain = 1.0f;
     /* 720p stays 1:1. Taller windows grow gently so 1440p is not twice the type. */
     float s = H / 720.0f;
     if (s > 1.0f) s = 1.0f + (s - 1.0f) * 0.42f;
@@ -1660,6 +1663,11 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                     g_kit.W = W;
                     g_kit.H = H;
                     g_kit.begin_frame();
+                    /* begin_frame writes FontScaleMain = height/720 and replaces
+                     * the overlay's gentle scale. Put both back so this tab
+                     * matches the rest of the panel. */
+                    ImGui::GetStyle().FontScaleMain = 1.0f;
+                    g_kit.s = s;
                     const ImVec2 body = ImGui::GetCursorScreenPos();
                     const ImVec2 size = ImGui::GetContentRegionAvail();
                     g_trophies.draw(g_kit, body, size, g_focus_tab == kAchievements);

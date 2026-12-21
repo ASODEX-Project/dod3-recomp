@@ -783,6 +783,7 @@ void overlay_compose(const rsx_overlay_frame* f, const Wants& w, void (*new_fram
     g_clock += dt;
     io.DeltaTime = dt;
     io.DisplaySize = ImVec2((float)f->width, (float)f->height);
+    io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
 #ifdef DOD3_HOME_OVERLAY
     if (w.home) dod3_home_overlay_begin_frame(f, io);
     else
@@ -803,6 +804,12 @@ void overlay_compose(const rsx_overlay_frame* f, const Wants& w, void (*new_fram
     }
     new_frame(arg);
     ImGui::NewFrame();
+    /* The Home overlay sizes its own text in pixels. A later Achievements
+     * visit calls Kit::begin_frame, which sets FontScaleMain to height/720
+     * and leaves it there, so every PushFont size is multiplied again and
+     * the overlay jumps to about twice its size. Keep the overlay context
+     * at 1 while the Home panel is open. */
+    if (w.home) ImGui::GetStyle().FontScaleMain = 1.0f;
 #ifdef DOD3_OVERLAY_PHOTOMODE
     /* the photo mode's letterbox, grid and logo under everything else */
     dod3_photomode_ui_draw_background(ImGui::GetBackgroundDrawList(), io.DisplaySize.x, io.DisplaySize.y);
