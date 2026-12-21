@@ -3,6 +3,7 @@
 #define NOMINMAX
 #endif
 #include "ui/trophies.h"
+#include "ui/home_overlay.h"
 
 #include "lang.h"          /* tr: the text in the player's language */
 #include "util.h"          /* utf8 */
@@ -210,9 +211,13 @@ void trophy_row(Kit& k, TrophiesState& s, int id)
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImGui::PushID(id);
     Kit::hit("##t", ImVec2(w, h));
-    const bool hot = Kit::hot_item();
+    const bool focused = ImGui::IsItemFocused();
+    const bool hot = Kit::hot_item() || focused;
+    if (focused) ImGui::SetScrollHereY(0.35f);
     ImGui::PopID();
-    dl->AddRectFilled(p, p + ImVec2(w, h), IM_COL32(255, 255, 255, hot ? 16 : got ? 8 : 3), k.px(12));
+    dl->AddRectFilled(p, p + ImVec2(w, h), focused ? IM_COL32(196, 30, 45, 48) : IM_COL32(255, 255, 255, hot ? 16 : got ? 8 : 3),
+                      k.px(12));
+    if (focused) dl->AddRect(p, p + ImVec2(w, h), IM_COL32(222, 48, 62, 255), k.px(12), 0, k.px(2.2f));
 
     /* the icon, dimmed until earned; a hidden one's is a question mark */
     const float is = k.px(48);
@@ -265,6 +270,8 @@ void TrophiesPanel::draw(Kit& k, ImVec2 body, ImVec2 size, bool focus)
     }
     ImGui::BeginChild("##trophies", size, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     look::Kit::drag_scroll();
+    if (const float dy = dod3_home_overlay_list_scroll())
+        if (ImGui::GetScrollMaxY() > 0) ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() + dy, 0.0f, ImGui::GetScrollMaxY()));
     if (!s.loaded) {
         k.para(k.F.regular, 14, kDim, tr("Reading the trophy list..."));
         ImGui::EndChild();
@@ -313,8 +320,11 @@ void TrophiesPanel::draw(Kit& k, ImVec2 body, ImVec2 size, bool focus)
         ImGui::PushID(f);
         if (f == 0 && focus) ImGui::SetKeyboardFocusHere();
         if (Kit::hit("##filter", tsz) && k.cooldown == 0) s.filter = f;
-        const bool hot = Kit::hot_item();
+        const bool focused = ImGui::IsItemFocused();
+        const bool hot = Kit::hot_item() || focused;
+        if (focused) ImGui::SetScrollHereY(0.0f);
         ImGui::PopID();
+        if (focused) dl->AddRect(tp, tp + tsz, IM_COL32(222, 48, 62, 255), k.px(18), 0, k.px(2.2f));
         if (f == s.filter)
             dl->AddRectFilled(tp, tp + tsz, IM_COL32(255, 255, 255, 30), k.px(18));
         else if (hot)
@@ -329,6 +339,11 @@ void TrophiesPanel::draw(Kit& k, ImVec2 body, ImVec2 size, bool focus)
         const ImVec2 ls = k.text_size(k.F.semibold, 13, lt);
         ImGui::SetCursorScreenPos(ImVec2(right - ts.x - k.px(4), y + (k.px(36) - ts.y) / 2));
         if (k.toggle("##hidden", s.show_hidden)) s.show_hidden = !s.show_hidden;
+        if (ImGui::IsItemFocused()) {
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            dl->AddRect(a - ImVec2(k.px(3), k.px(3)), b + ImVec2(k.px(3), k.px(3)), IM_COL32(222, 48, 62, 255), k.px(12), 0,
+                        k.px(2.2f));
+        }
         dl->AddText(k.F.semibold, k.px(13), ImVec2(right - ts.x - k.px(14) - ls.x, y + (k.px(36) - ls.y) / 2), kDim, lt);
     }
     ImGui::SetCursorScreenPos(ImVec2(x0, y + k.px(46)));

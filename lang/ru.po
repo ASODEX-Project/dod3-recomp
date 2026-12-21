@@ -2206,12 +2206,8 @@ msgid "Select a game button, then press its replacement. The two bindings swap."
 msgstr "Выберите кнопку в игре и нажмите новую кнопку. Их назначения поменяются местами."
 
 #: src/ui/home_overlay.cpp
-msgid "Game button"
-msgstr "Кнопка в игре"
-
-#: src/ui/home_overlay.cpp
-msgid "Controller button"
-msgstr "Кнопка геймпада"
+msgid "Bindings"
+msgstr "Назначения"
 
 #: src/ui/home_overlay.cpp src/ui/launcher.cpp
 msgid "Reset Controller"
@@ -2272,8 +2268,8 @@ msgid "Quick Actions"
 msgstr "Быстрые действия"
 
 #: src/ui/home_overlay.cpp
-msgid "L1 / R1: switch tabs"
-msgstr "L1 / R1: смена вкладок"
+msgid "L1 / R1, Q / E: switch tabs"
+msgstr "L1 / R1, Q / E: смена вкладок"
 
 #: src/ui/launcher.cpp
 msgid "Display"
@@ -5371,3 +5367,9 @@ msgstr "Порт и установленная игра одной папкой 
 #~ msgstr "Авто (80 мс)"
 #~ msgid "PS / Home opens and closes this overlay"
 #~ msgstr "PS / Home открывает и закрывает этот оверлей"
+#~ msgid "Game button"
+#~ msgstr "Кнопка в игре"
+#~ msgid "Controller button"
+#~ msgstr "Кнопка геймпада"
+#~ msgid "L1 / R1: switch tabs"
+#~ msgstr "L1 / R1: смена вкладок"

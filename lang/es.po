@@ -2192,12 +2192,8 @@ msgid "Select a game button, then press its replacement. The two bindings swap."
 msgstr "Selecciona un botón del juego y pulsa el que quieras usar. Se intercambiarán las asignaciones."
 
 #: src/ui/home_overlay.cpp
-msgid "Game button"
-msgstr "Botón del juego"
-
-#: src/ui/home_overlay.cpp
-msgid "Controller button"
-msgstr "Botón del mando"
+msgid "Bindings"
+msgstr "Asignaciones"
 
 #: src/ui/home_overlay.cpp src/ui/launcher.cpp
 msgid "Reset Controller"
@@ -2258,8 +2254,8 @@ msgid "Quick Actions"
 msgstr "Acciones rápidas"
 
 #: src/ui/home_overlay.cpp
-msgid "L1 / R1: switch tabs"
-msgstr "L1 / R1: cambiar de pestaña"
+msgid "L1 / R1, Q / E: switch tabs"
+msgstr "L1 / R1, Q / E: cambiar de pestaña"
 
 #: src/ui/launcher.cpp
 msgid "Display"
@@ -5332,3 +5328,9 @@ msgstr "El port y tu juego instalado, en una sola carpeta para una PlayStation 5
 #~ msgstr "Auto (80 ms)"
 #~ msgid "PS / Home opens and closes this overlay"
 #~ msgstr "PS / Inicio abre y cierra este overlay"
+#~ msgid "Game button"
+#~ msgstr "Botón del juego"
+#~ msgid "Controller button"
+#~ msgstr "Botón del mando"
+#~ msgid "L1 / R1: switch tabs"
+#~ msgstr "L1 / R1: cambiar de pestaña"

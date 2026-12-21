@@ -2192,11 +2192,7 @@ msgid "Select a game button, then press its replacement. The two bindings swap."
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "Game button"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "Controller button"
+msgid "Bindings"
 msgstr ""
 
 #: src/ui/home_overlay.cpp src/ui/launcher.cpp
@@ -2258,7 +2254,7 @@ msgid "Quick Actions"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "L1 / R1: switch tabs"
+msgid "L1 / R1, Q / E: switch tabs"
 msgstr ""
 
 #: src/ui/launcher.cpp

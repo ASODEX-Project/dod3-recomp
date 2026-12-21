@@ -2192,12 +2192,8 @@ msgid "Select a game button, then press its replacement. The two bindings swap."
 msgstr "Sélectionnez une touche du jeu puis appuyez sur celle qui la remplacera. Les deux commandes seront échangées."
 
 #: src/ui/home_overlay.cpp
-msgid "Game button"
-msgstr "Bouton du jeu"
-
-#: src/ui/home_overlay.cpp
-msgid "Controller button"
-msgstr "Bouton de la manette"
+msgid "Bindings"
+msgstr "Affectations"
 
 #: src/ui/home_overlay.cpp src/ui/launcher.cpp
 msgid "Reset Controller"
@@ -2258,8 +2254,8 @@ msgid "Quick Actions"
 msgstr "Actions rapides"
 
 #: src/ui/home_overlay.cpp
-msgid "L1 / R1: switch tabs"
-msgstr "L1 / R1: changer d'onglet"
+msgid "L1 / R1, Q / E: switch tabs"
+msgstr "L1 / R1, Q / E: changer d'onglet"
 
 #: src/ui/launcher.cpp
 msgid "Display"
@@ -5332,3 +5328,9 @@ msgstr "Le portage et votre jeu installé, en un seul dossier pour une PlayStati
 #~ msgstr "Auto (80 ms)"
 #~ msgid "PS / Home opens and closes this overlay"
 #~ msgstr "PS / Début ouvre et ferme cet overlay"
+#~ msgid "Game button"
+#~ msgstr "Bouton du jeu"
+#~ msgid "Controller button"
+#~ msgstr "Bouton de la manette"
+#~ msgid "L1 / R1: switch tabs"
+#~ msgstr "L1 / R1: changer d'onglet"

@@ -2192,12 +2192,8 @@ msgid "Select a game button, then press its replacement. The two bindings swap."
 msgstr "Bir oyun düğmesi seçin ve yerine kullanacağınız düğmeye basın. İki düğmenin işlevleri yer değiştirir."
 
 #: src/ui/home_overlay.cpp
-msgid "Game button"
-msgstr "Oyun düğmesi"
-
-#: src/ui/home_overlay.cpp
-msgid "Controller button"
-msgstr "Denetleyici düğmesi"
+msgid "Bindings"
+msgstr "Atamalar"
 
 #: src/ui/home_overlay.cpp src/ui/launcher.cpp
 msgid "Reset Controller"
@@ -2258,8 +2254,8 @@ msgid "Quick Actions"
 msgstr "Hızlı işlemler"
 
 #: src/ui/home_overlay.cpp
-msgid "L1 / R1: switch tabs"
-msgstr "L1 / R1: sekmeleri değiştir"
+msgid "L1 / R1, Q / E: switch tabs"
+msgstr "L1 / R1, Q / E: sekmeleri değiştir"
 
 #: src/ui/launcher.cpp
 msgid "Display"
@@ -5251,3 +5247,9 @@ msgstr "Uyarlama ve kurulu oyununuz, PlayStation 5 için tek bir klasörde."
 #~ msgstr "Otomatik (80 ms)"
 #~ msgid "PS / Home opens and closes this overlay"
 #~ msgstr "PS / Home bu katmanı açar ve kapatır"
+#~ msgid "Game button"
+#~ msgstr "Oyun düğmesi"
+#~ msgid "Controller button"
+#~ msgstr "Denetleyici düğmesi"
+#~ msgid "L1 / R1: switch tabs"
+#~ msgstr "L1 / R1: sekmeleri değiştir"

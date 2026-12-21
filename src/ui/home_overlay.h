@@ -25,6 +25,8 @@ void dod3_home_overlay_poll();
 /* The overlay is open: the game is paused and pad / keys stay with the overlay.
  * Always declared: false where the layer is not built. */
 bool dod3_home_overlay_open();
+/* Right-stick and Page Up / Page Down motion for the overlay's lists, in pixels this frame. */
+float dod3_home_overlay_list_scroll();
 
 #ifdef DOD3_HOME_OVERLAY
 /* Mouse, keyboard and pad to ImGui while the overlay is open. */
