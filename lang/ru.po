@@ -2308,6 +2308,22 @@ msgid "X: remap | O x2: sections"
 msgstr "X: переназначить | O x2: к областям"
 
 #: src/ui/home_overlay.cpp
+msgid "X: remap | O x2: exit"
+msgstr "X: переназначить | O x2: выход"
+
+#: src/ui/home_overlay.cpp
+msgid "Press Circle again to leave the Gamepad category"
+msgstr "Нажмите Circle ещё раз, чтобы выйти из категории Геймпад"
+
+#: src/ui/home_overlay.cpp
+msgid "Exit Gamepad category?"
+msgstr "Выйти из категории Геймпад?"
+
+#: src/ui/home_overlay.cpp
+msgid "Left / Right: choose | X: confirm | O: cancel"
+msgstr "Влево / Вправо: выбор | X: подтвердить | O: отмена"
+
+#: src/ui/home_overlay.cpp
 msgid "Press Circle again to return to the tabs"
 msgstr "Нажмите Circle ещё раз, чтобы вернуться к вкладкам"
 

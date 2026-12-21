@@ -82,13 +82,14 @@ int g_tab_req = -1;          /* one frame: BeginTabItem selects this tab, then i
 int g_focus_tab = -1;        /* put focus on that tab's first control */
 float g_list_scroll = 0;     /* pixels to move the open list this frame */
 bool g_q_prev = false, g_e_prev = false;
-bool g_left_prev = false, g_right_prev = false, g_up_prev = false, g_down_prev = false;
+bool g_left_prev = false, g_right_prev = false;
 bool g_cross_prev = false, g_enter_prev = false, g_space_prev = false;
 NavLevel g_nav = kNavTabs;
 int g_pad_section = 0;       /* 0 diagram and chips, 1 bindings and reset */
-bool g_scroll_section = false;
 uint64_t g_circle_tap_us = 0;
 bool g_confirm_hold = false;
+bool g_exit_ask = false;
+int g_exit_choice = 1;       /* 0 Yes, 1 No */
 int g_family = 1;
 int g_capture = -1;          /* game button waiting for a replacement, or -1 */
 bool g_capture_ready = false;
@@ -154,6 +155,19 @@ bool key_named(const char* name)
     if (!strcmp(name, "Esc")) return (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
 #endif
     return false;
+}
+
+uint16_t pad_dpad()
+{
+    /* D-pad only. The Gamepad tab must not let the sticks move ImGui focus. */
+    SDL_Gamepad* g = pad0();
+    if (!g) return 0;
+    uint16_t b = 0;
+    if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_UP)) b |= kUp;
+    if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) b |= kRight;
+    if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_DOWN)) b |= kDown;
+    if (SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_LEFT)) b |= kLeft;
+    return b;
 }
 
 uint16_t pad_bits()
@@ -225,8 +239,9 @@ void set_open(bool on)
     g_nav = kNavTabs;
     g_pad_section = 0;
     g_circle_tap_us = 0;
+    g_exit_ask = false;
+    g_exit_choice = 1;
     g_focus_tab = -1;
-    g_scroll_section = false;
     fprintf(stderr, "[home] overlay %s\n", on ? "open" : "closed");
 }
 
@@ -382,32 +397,23 @@ void enter_category()
     g_circle_tap_us = 0;
     g_confirm_hold = true;
     if (g_tab == kController) {
-        g_nav = kNavGamepadSection;
-        g_scroll_section = true;
+        g_nav = kNavGamepadActive;
+        g_focus_tab = kController;
     } else {
         g_nav = kNavCategory;
         g_focus_tab = g_tab;
     }
 }
 
-void enter_gamepad_section()
-{
-    g_nav = kNavGamepadActive;
-    g_focus_tab = kController;
-    g_circle_tap_us = 0;
-    g_confirm_hold = true;
-    g_scroll_section = true;
-}
-
 const char* nav_footer()
 {
+    if (g_exit_ask) return tr("Left / Right: choose | X: confirm | O: cancel");
     if (g_circle_tap_us && dod3_now_us() - g_circle_tap_us < 550000) {
-        if (g_nav == kNavGamepadActive) return tr("Press Circle again to return to the sections");
+        if (g_nav == kNavGamepadActive) return tr("Press Circle again to leave the Gamepad category");
         return tr("Press Circle again to return to the tabs");
     }
     if (g_nav == kNavTabs) return tr("L1 / R1: tabs | X: enter | O: close");
-    if (g_nav == kNavGamepadSection) return tr("Up / Down: section | X: enter | O: tabs");
-    if (g_nav == kNavGamepadActive) return tr("X: remap | O x2: sections");
+    if (g_nav == kNavGamepadActive) return tr("X: remap | O x2: exit");
     return tr("X: select | O x2: tabs");
 }
 
@@ -434,7 +440,7 @@ void focus_ring()
     if (focused) dl->AddRectFilled(a, b, kCrimsonFill, 6.0f);
     dl->AddRect(a - ImVec2(3, 3), b + ImVec2(3, 3), focused ? kCrimson : IM_COL32(255, 255, 255, 80), 7.0f, 0,
                 focused ? 2.6f : 1.2f);
-    if (focused) ImGui::SetScrollHereY(0.35f);
+    if (focused && g_tab != kController) ImGui::SetScrollHereY(0.35f);
 }
 
 void take_focus(int tab)
@@ -515,50 +521,78 @@ void draw_cheats(const Fonts& fonts, float s)
 
 struct Pt { float x, y; };
 
-/* Normalised (u, v) on each sprite, measured from the wireframe PNGs.
- * Order matches dod3pad buttons: Select, L3, R3, Start, Up, Right, Down, Left,
- * L2, R2, L1, R1, North, East, South, West. */
-const Pt kAnchor[6][16] = {
+/* Centre and half-size on the sprite, in image UV. hw/hh are fractions of
+ * image width and height. A circle uses hw as its radius in image widths.
+ * Order: Select, L3, R3, Start, Up, Right, Down, Left, L2, R2, L1, R1,
+ * North, East, South, West. */
+struct Mark { float u, v, hw, hh; };
+
+const Mark kMark[6][16] = {
     {},
     {   /* Xbox */
-        { 0.332f, 0.469f }, { 0.237f, 0.301f }, { 0.631f, 0.524f }, { 0.410f, 0.474f },
-        { 0.367f, 0.471f }, { 0.413f, 0.532f }, { 0.367f, 0.594f }, { 0.320f, 0.532f },
-        { 0.264f, 0.054f }, { 0.735f, 0.054f }, { 0.221f, 0.110f }, { 0.775f, 0.117f },
-        { 0.759f, 0.203f }, { 0.830f, 0.306f }, { 0.759f, 0.404f }, { 0.691f, 0.306f },
+        { 0.332f, 0.469f, 0.028f, 0.040f }, { 0.237f, 0.301f, 0.055f, 0.055f },
+        { 0.631f, 0.524f, 0.055f, 0.055f }, { 0.410f, 0.474f, 0.026f, 0.040f },
+        { 0.367f, 0.471f, 0.028f, 0.028f }, { 0.413f, 0.532f, 0.028f, 0.028f },
+        { 0.367f, 0.594f, 0.028f, 0.028f }, { 0.320f, 0.532f, 0.028f, 0.028f },
+        { 0.255f, 0.038f, 0.055f, 0.022f }, { 0.745f, 0.038f, 0.055f, 0.022f },
+        { 0.230f, 0.098f, 0.062f, 0.020f }, { 0.770f, 0.098f, 0.062f, 0.020f },
+        { 0.759f, 0.203f, 0.033f, 0.033f }, { 0.830f, 0.306f, 0.033f, 0.033f },
+        { 0.759f, 0.404f, 0.033f, 0.033f }, { 0.691f, 0.306f, 0.033f, 0.033f },
     },
     {   /* PS3 */
-        { 0.392f, 0.345f }, { 0.354f, 0.553f }, { 0.646f, 0.553f }, { 0.607f, 0.344f },
-        { 0.210f, 0.258f }, { 0.285f, 0.365f }, { 0.226f, 0.451f }, { 0.148f, 0.345f },
-        { 0.218f, 0.045f }, { 0.782f, 0.045f }, { 0.238f, 0.145f }, { 0.762f, 0.143f },
-        { 0.785f, 0.231f }, { 0.860f, 0.346f }, { 0.785f, 0.455f }, { 0.710f, 0.346f },
+        { 0.394f, 0.343f, 0.028f, 0.028f }, { 0.354f, 0.553f, 0.062f, 0.062f },
+        { 0.646f, 0.553f, 0.062f, 0.062f }, { 0.604f, 0.343f, 0.028f, 0.028f },
+        { 0.210f, 0.258f, 0.028f, 0.028f }, { 0.285f, 0.365f, 0.028f, 0.028f },
+        { 0.226f, 0.451f, 0.028f, 0.028f }, { 0.148f, 0.345f, 0.028f, 0.028f },
+        { 0.215f, 0.040f, 0.050f, 0.024f }, { 0.785f, 0.040f, 0.050f, 0.024f },
+        { 0.220f, 0.118f, 0.060f, 0.022f }, { 0.780f, 0.118f, 0.060f, 0.022f },
+        { 0.785f, 0.231f, 0.034f, 0.034f }, { 0.860f, 0.346f, 0.034f, 0.034f },
+        { 0.785f, 0.455f, 0.034f, 0.034f }, { 0.710f, 0.346f, 0.034f, 0.034f },
     },
     {   /* PS4 */
-        { 0.317f, 0.151f }, { 0.343f, 0.512f }, { 0.657f, 0.512f }, { 0.684f, 0.152f },
-        { 0.200f, 0.221f }, { 0.264f, 0.300f }, { 0.206f, 0.372f }, { 0.143f, 0.293f },
-        { 0.210f, 0.043f }, { 0.789f, 0.043f }, { 0.196f, 0.120f }, { 0.801f, 0.123f },
-        { 0.804f, 0.187f }, { 0.871f, 0.297f }, { 0.804f, 0.407f }, { 0.733f, 0.297f },
+        { 0.305f, 0.148f, 0.014f, 0.034f }, { 0.343f, 0.512f, 0.068f, 0.068f },
+        { 0.657f, 0.512f, 0.068f, 0.068f }, { 0.695f, 0.148f, 0.014f, 0.034f },
+        { 0.200f, 0.221f, 0.028f, 0.028f }, { 0.264f, 0.300f, 0.028f, 0.028f },
+        { 0.206f, 0.372f, 0.028f, 0.028f }, { 0.143f, 0.293f, 0.028f, 0.028f },
+        { 0.200f, 0.032f, 0.050f, 0.018f }, { 0.800f, 0.032f, 0.050f, 0.018f },
+        { 0.198f, 0.078f, 0.062f, 0.018f }, { 0.802f, 0.078f, 0.062f, 0.018f },
+        { 0.804f, 0.187f, 0.034f, 0.034f }, { 0.871f, 0.297f, 0.034f, 0.034f },
+        { 0.804f, 0.407f, 0.034f, 0.034f }, { 0.733f, 0.297f, 0.034f, 0.034f },
     },
-    {   /* PS5 */
-        { 0.300f, 0.179f }, { 0.343f, 0.487f }, { 0.657f, 0.487f }, { 0.710f, 0.184f },
-        { 0.196f, 0.230f }, { 0.239f, 0.290f }, { 0.199f, 0.345f }, { 0.157f, 0.286f },
-        { 0.218f, 0.043f }, { 0.781f, 0.043f }, { 0.222f, 0.121f }, { 0.780f, 0.122f },
-        { 0.807f, 0.180f }, { 0.875f, 0.281f }, { 0.804f, 0.392f }, { 0.736f, 0.286f },
+    {   /* PS5, measured on pad_ps5.png */
+        { 0.270f, 0.135f, 0.012f, 0.033f }, { 0.343f, 0.490f, 0.072f, 0.072f },
+        { 0.657f, 0.490f, 0.072f, 0.072f }, { 0.730f, 0.135f, 0.012f, 0.033f },
+        { 0.193f, 0.212f, 0.026f, 0.026f }, { 0.244f, 0.285f, 0.026f, 0.026f },
+        { 0.193f, 0.358f, 0.026f, 0.026f }, { 0.142f, 0.285f, 0.026f, 0.026f },
+        { 0.200f, 0.030f, 0.0475f, 0.015f }, { 0.800f, 0.030f, 0.0475f, 0.015f },
+        { 0.195f, 0.062f, 0.0625f, 0.016f }, { 0.805f, 0.062f, 0.0625f, 0.016f },
+        { 0.805f, 0.180f, 0.033f, 0.033f }, { 0.875f, 0.285f, 0.033f, 0.033f },
+        { 0.805f, 0.390f, 0.033f, 0.033f }, { 0.735f, 0.285f, 0.033f, 0.033f },
     },
     {   /* Switch */
-        { 0.375f, 0.202f }, { 0.226f, 0.306f }, { 0.635f, 0.500f }, { 0.624f, 0.202f },
-        { 0.333f, 0.446f }, { 0.391f, 0.508f }, { 0.350f, 0.559f }, { 0.296f, 0.490f },
-        { 0.257f, 0.050f }, { 0.742f, 0.050f }, { 0.193f, 0.107f }, { 0.803f, 0.112f },
-        { 0.766f, 0.206f }, { 0.838f, 0.306f }, { 0.766f, 0.406f }, { 0.695f, 0.306f },
+        { 0.358f, 0.212f, 0.028f, 0.028f }, { 0.226f, 0.306f, 0.060f, 0.060f },
+        { 0.635f, 0.500f, 0.060f, 0.060f }, { 0.624f, 0.202f, 0.024f, 0.024f },
+        { 0.333f, 0.446f, 0.026f, 0.026f }, { 0.391f, 0.508f, 0.026f, 0.026f },
+        { 0.350f, 0.559f, 0.026f, 0.026f }, { 0.296f, 0.490f, 0.026f, 0.026f },
+        { 0.250f, 0.036f, 0.055f, 0.020f }, { 0.750f, 0.036f, 0.055f, 0.020f },
+        { 0.220f, 0.092f, 0.064f, 0.018f }, { 0.780f, 0.092f, 0.064f, 0.018f },
+        { 0.766f, 0.206f, 0.034f, 0.034f }, { 0.838f, 0.306f, 0.034f, 0.034f },
+        { 0.766f, 0.406f, 0.034f, 0.034f }, { 0.695f, 0.306f, 0.034f, 0.034f },
     },
 };
 
-/* Stick socket radius, as a fraction of the sprite width. */
-const float kStickR[6] = { 0, 0.035f, 0.039f, 0.034f, 0.034f, 0.038f };
+const float kStickR[6] = { 0, 0.062f, 0.070f, 0.068f, 0.072f, 0.068f };
+const float kStickCap[6] = { 0, 0.036f, 0.040f, 0.040f, 0.042f, 0.040f };
 
-Pt ctrl_anchor(int family, int id)
+Mark ctrl_mark(int family, int id)
 {
-    if (family < 1 || family > 5 || id < 0 || id > 15) return { 0.5f, 0.5f };
-    return kAnchor[family][id];
+    if (family < 1 || family > 5 || id < 0 || id > 15) return { 0.5f, 0.5f, 0.03f, 0.03f };
+    return kMark[family][id];
+}
+
+ImVec2 mark_at(ImVec2 img_min, ImVec2 img_size, const Mark& m)
+{
+    return ImVec2(img_min.x + m.u * img_size.x, img_min.y + m.v * img_size.y);
 }
 
 struct PadTex {
@@ -707,36 +741,59 @@ void draw_face_mark(ImDrawList* dl, ImVec2 c, float r, int family, int id, ImU32
     }
 }
 
-void draw_glow(ImDrawList* dl, ImVec2 c, float r, int id, float amount)
+void draw_glow(ImDrawList* dl, ImVec2 c, float rw, float rh, int id, float amount)
 {
     if (amount <= 0.02f) return;
     const int a = (int)(40 + 150 * amount);
     const ImU32 fill = IM_COL32(222, 48, 62, a);
     const ImU32 ring = IM_COL32(255, 220, 224, (int)(80 + 160 * amount));
-    if (id == 8 || id == 9 || id == 10 || id == 11) {
-        dl->AddRectFilled(c - ImVec2(r * 1.7f, r * 0.55f), c + ImVec2(r * 1.7f, r * 0.55f), fill, r * 0.4f);
-        dl->AddRect(c - ImVec2(r * 1.7f, r * 0.55f), c + ImVec2(r * 1.7f, r * 0.55f), ring, r * 0.4f, 0, 1.6f);
+    const bool box = id == 0 || id == 3 || (id >= 8 && id <= 11);
+    if (box) {
+        const float rad = std::min(rw, rh) * 0.7f;
+        dl->AddRectFilled(c - ImVec2(rw, rh), c + ImVec2(rw, rh), fill, rad);
+        dl->AddRect(c - ImVec2(rw, rh), c + ImVec2(rw, rh), ring, rad, 0, 1.6f);
         return;
     }
-    if (id == 0 || id == 3) {
-        dl->AddRectFilled(c - ImVec2(r * 0.85f, r * 0.42f), c + ImVec2(r * 0.85f, r * 0.42f), fill, r * 0.3f);
-        dl->AddRect(c - ImVec2(r * 0.85f, r * 0.42f), c + ImVec2(r * 0.85f, r * 0.42f), ring, r * 0.3f, 0, 1.5f);
-        return;
-    }
-    dl->AddCircleFilled(c, r, fill, 28);
-    dl->AddCircle(c, r, ring, 28, 1.6f);
+    dl->AddCircleFilled(c, rw, fill, 28);
+    dl->AddCircle(c, rw, ring, 28, 1.6f);
 }
 
-void draw_stick(ImDrawList* dl, ImVec2 c, float socket, float x, float y, bool click)
+void draw_shoulders(ImDrawList* dl, ImVec2 o, ImVec2 sz, const bool* hot, const float* trig)
+{
+    const ImU32 wire = IM_COL32(220, 220, 226, 230);
+    auto X = [&](float u) { return o.x + u * sz.x; };
+    auto Y = [&](float v) { return o.y + v * sz.y; };
+    auto pill = [&](float u0, float v0, float u1, float v1, bool on, float fill) {
+        const ImVec2 a(X(u0), Y(v0)), b(X(u1), Y(v1));
+        if (on || fill > 0.05f) {
+            const int alpha = (int)(50 + 140 * std::max(on ? 1.0f : 0.0f, fill));
+            dl->AddRectFilled(a, b, IM_COL32(222, 48, 62, alpha), (b.y - a.y) * 0.45f);
+        }
+        dl->AddRect(a, b, on ? kCrimson : wire, (b.y - a.y) * 0.45f, 0, on ? 2.0f : 1.4f);
+    };
+    /* Top edge: L2 under L1, USB-C in the middle, R1 over R2. */
+    dl->AddBezierCubic(ImVec2(X(0.04f), Y(0.72f)), ImVec2(X(0.10f), Y(0.18f)), ImVec2(X(0.22f), Y(0.08f)),
+                       ImVec2(X(0.34f), Y(0.22f)), wire, 1.5f);
+    dl->AddBezierCubic(ImVec2(X(0.66f), Y(0.22f)), ImVec2(X(0.78f), Y(0.08f)), ImVec2(X(0.90f), Y(0.18f)),
+                       ImVec2(X(0.96f), Y(0.72f)), wire, 1.5f);
+    dl->AddLine(ImVec2(X(0.34f), Y(0.22f)), ImVec2(X(0.66f), Y(0.22f)), wire, 1.5f);
+    pill(0.10f, 0.28f, 0.30f, 0.48f, hot[10], 0);          /* L1 */
+    pill(0.12f, 0.54f, 0.28f, 0.86f, hot[8], trig[0]);     /* L2 */
+    pill(0.70f, 0.28f, 0.90f, 0.48f, hot[11], 0);          /* R1 */
+    pill(0.72f, 0.54f, 0.88f, 0.86f, hot[9], trig[1]);     /* R2 */
+    dl->AddEllipse(ImVec2(X(0.50f), Y(0.58f)), ImVec2(sz.x * 0.035f, sz.y * 0.12f), wire, 0, 0, 1.4f);
+}
+
+void draw_stick(ImDrawList* dl, ImVec2 c, float socket, float cap_r, float x, float y, bool click)
 {
     const float len = std::sqrt(x * x + y * y);
     if (len > 1.0f) {
         x /= len;
         y /= len;
     }
-    const float travel = socket * 0.42f;
+    const float travel = std::max(0.0f, socket - cap_r);
     const ImVec2 cap = c + ImVec2(x * travel, y * travel);
-    const float cr = socket * 0.46f;
+    const float cr = cap_r;
     if (click) {
         dl->AddCircleFilled(c, socket * 0.92f, IM_COL32(222, 48, 62, 70), 28);
         dl->AddCircle(c, socket * 0.92f, kCrimson, 28, 2.0f);
@@ -761,14 +818,17 @@ void draw_controller(const Fonts& fonts, float s)
     ImGui::Spacing();
     ImGui::TextWrapped("%s", g_capture >= 0 ? tr("Press a controller button. Esc cancels.")
                                             : tr("Select a game button, then press its replacement. The two bindings swap."));
-    const ImVec2 diagram0 = ImGui::GetCursorScreenPos();
 
     const LivePad live = live_pad();
     dod3pad::Map map = dod3pad::live(g_family);
     const float avail = ImGui::GetContentRegionAvail().x;
     const float col_w = std::min(px(230.0f), avail * 0.24f);
     const float mid_w = std::max(px(280.0f), avail - col_w * 2.0f);
-    const float dia_h = std::min(px(380.0f), mid_w * 0.78f);
+    const float shoulder_h = px(58);
+    const float reset_h = px(40);
+    const float dia_h = std::max(px(220.0f), ImGui::GetContentRegionAvail().y - shoulder_h - reset_h - px(16));
+    const ImVec2 shoulder_o = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(avail, shoulder_h));
     const ImVec2 area = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(avail, dia_h));
 
@@ -784,11 +844,11 @@ void draw_controller(const Fonts& fonts, float s)
             dw = dh * aspect;
         }
     }
-    const ImVec2 pad_o(area.x + col_w + (mid_w - dw) * 0.5f, area.y + (dia_h - dh) * 0.5f);
-    const ImVec2 pad_sz(dw, dh);
+    const ImVec2 img_min(area.x + col_w + (mid_w - dw) * 0.5f, area.y + (dia_h - dh) * 0.5f);
+    const ImVec2 img_size(dw, dh);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (tex)
-        dl->AddImage(tex->GetTexRef(), pad_o, pad_o + pad_sz, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(236, 236, 240, 255));
+        dl->AddImage(tex->GetTexRef(), img_min, img_min + img_size, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(236, 236, 240, 255));
 
     static const int kLeft[] = { 8, 10, 4, 6, 7, 5, 1, 0 };
     static const int kRight[] = { 9, 11, 12, 13, 14, 15, 2, 3 };
@@ -811,22 +871,17 @@ void draw_controller(const Fonts& fonts, float s)
             const bool lit = remapped || g_capture == id || live.down[id];
             if (lit) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.35f, 0.40f, 1));
             if (live.down[id]) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.12f, 0.16f, 0.85f));
-            if (g_nav == kNavGamepadActive && g_pad_section == 0 && i == 0 && id == kLeft[0]) take_focus(kController);
+            if (g_nav == kNavGamepadActive && i == 0 && id == kLeft[0]) take_focus(kController);
             if (ImGui::Button(label, ImVec2(col_w - px(8), h))) {
-                g_pad_section = 0;
-                enter_gamepad_section();
+                g_nav = kNavGamepadActive;
                 g_capture = id;
                 g_capture_ready = false;
             }
-            if (ImGui::IsItemClicked()) {
-                g_pad_section = 0;
-                g_nav = kNavGamepadActive;
-            }
+            if (ImGui::IsItemClicked()) g_nav = kNavGamepadActive;
             if (live.down[id]) ImGui::PopStyleColor();
             if (lit) ImGui::PopStyleColor();
             focus_ring();
-            const bool nav_hot = g_nav == kNavGamepadActive && (ImGui::IsItemHovered() || ImGui::IsItemFocused());
-            hot[id] = nav_hot || g_capture == id || live.down[id];
+            hot[id] = ImGui::IsItemHovered() || ImGui::IsItemFocused() || g_capture == id || live.down[id];
             ImGui::PopID();
             ImGui::SetCursorScreenPos(saved);
         }
@@ -834,67 +889,33 @@ void draw_controller(const Fonts& fonts, float s)
     chips(kLeft, 8, area.x, false);
     chips(kRight, 8, area.x + col_w + mid_w + px(8), true);
 
-    const float face_r = pad_sz.x * 0.028f;
+    draw_shoulders(dl, ImVec2(img_min.x, shoulder_o.y), ImVec2(img_size.x, shoulder_h), hot, live.trig);
+
     for (int id = 0; id < 16; id++) {
         if (id == 1 || id == 2) continue;
-        const Pt a = ctrl_anchor(g_family, id);
-        const ImVec2 at = pad_o + ImVec2(a.x * pad_sz.x, a.y * pad_sz.y);
+        const Mark m = ctrl_mark(g_family, id);
+        const ImVec2 at = mark_at(img_min, img_size, m);
         float amount = hot[id] ? 1.0f : 0.0f;
         if (id == 8) amount = std::max(amount, live.trig[0]);
         if (id == 9) amount = std::max(amount, live.trig[1]);
-        const float r = (id >= 12) ? face_r * 1.15f : face_r;
-        draw_glow(dl, at, r, id, amount);
+        draw_glow(dl, at, m.hw * img_size.x, m.hh * img_size.y, id, amount);
         if (id >= 12)
-            draw_face_mark(dl, at, face_r * 1.05f, g_family, id, hot[id] ? kCrimson : IM_COL32(236, 236, 240, 240));
+            draw_face_mark(dl, at, m.hw * img_size.x * 0.92f, g_family, id,
+                           hot[id] ? kCrimson : IM_COL32(236, 236, 240, 240));
     }
-    const float socket = pad_sz.x * kStickR[g_family];
+    const float socket = img_size.x * kStickR[g_family];
+    const float cap_r = img_size.x * kStickCap[g_family];
     for (int id = 1; id <= 2; id++) {
-        const Pt a = ctrl_anchor(g_family, id);
-        const ImVec2 at = pad_o + ImVec2(a.x * pad_sz.x, a.y * pad_sz.y);
-        if (hot[id] && !live.down[id]) draw_glow(dl, at, socket * 0.7f, id, 0.7f);
-        draw_stick(dl, at, socket, id == 1 ? live.lx : live.rx, id == 1 ? live.ly : live.ry, live.down[id]);
+        const Mark m = ctrl_mark(g_family, id);
+        const ImVec2 at = mark_at(img_min, img_size, m);
+        if (hot[id] && !live.down[id]) draw_glow(dl, at, socket * 0.72f, socket * 0.72f, id, 0.7f);
+        draw_stick(dl, at, socket, cap_r, id == 1 ? live.lx : live.rx, id == 1 ? live.ly : live.ry, live.down[id]);
     }
-    const ImVec2 diagram1(area.x + avail, ImGui::GetCursorScreenPos().y);
-    if (g_nav == kNavGamepadSection && g_pad_section == 0)
-        dl->AddRect(diagram0 - ImVec2(px(6), px(4)), diagram1 + ImVec2(px(6), px(6)), kCrimson, px(8), 0, px(2.2f));
-    if (g_scroll_section && g_pad_section == 0) ImGui::SetScrollHereY(0.0f);
 
     ImGui::Spacing();
-    const ImVec2 bind0 = ImGui::GetCursorScreenPos();
-    ImGui::TextUnformatted(tr("Bindings"));
-    for (int i = 0; i < 16; i++) {
-        ImGui::PushID(200 + i);
-        char label[64];
-        snprintf(label, sizeof label, "%s: %s", dod3pad::buttons[i], dod3pad::label(g_family, map.physical[i]));
-        if (live.down[i]) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.12f, 0.16f, 0.85f));
-        if (g_nav == kNavGamepadActive && g_pad_section == 1 && i == 0) take_focus(kController);
-        if (ImGui::Button(label, ImVec2(px(280), 0))) {
-            g_pad_section = 1;
-            enter_gamepad_section();
-            g_capture = i;
-            g_capture_ready = false;
-        }
-        if (ImGui::IsItemClicked()) {
-            g_pad_section = 1;
-            g_nav = kNavGamepadActive;
-        }
-        if (live.down[i]) ImGui::PopStyleColor();
-        focus_ring();
-        if ((i % 2) == 0) ImGui::SameLine();
-        ImGui::PopID();
-    }
-    ImGui::NewLine();
-    if (ImGui::Button(tr("Reset Controller"))) save_map(g_family, {});
-    if (ImGui::IsItemClicked()) {
-        g_pad_section = 1;
-        g_nav = kNavGamepadActive;
-    }
+    if (ImGui::Button(tr("Reset Controller"), ImVec2(px(280), 0))) save_map(g_family, {});
+    if (ImGui::IsItemClicked()) g_nav = kNavGamepadActive;
     focus_ring();
-    const ImVec2 bind1(area.x + avail, ImGui::GetCursorScreenPos().y);
-    if (g_nav == kNavGamepadSection && g_pad_section == 1)
-        dl->AddRect(bind0 - ImVec2(px(6), px(4)), bind1 + ImVec2(px(6), px(6)), kCrimson, px(8), 0, px(2.2f));
-    if (g_scroll_section && g_pad_section == 1) ImGui::SetScrollHereY(0.35f);
-    g_scroll_section = false;
     ImGui::PopFont();
 
     if (g_capture >= 0) {
@@ -993,7 +1014,11 @@ void dod3_home_overlay_poll()
         return;
     }
     const bool esc = key_named("Esc");
-    if (g_capture < 0 && esc && !g_esc_prev) set_open(false);
+    if (g_exit_ask) {
+        if (esc && !g_esc_prev) g_exit_ask = false;
+    } else if (g_capture < 0 && esc && !g_esc_prev) {
+        set_open(false);
+    }
     g_esc_prev = esc;
 }
 
@@ -1018,8 +1043,6 @@ void dod3_home_overlay_begin_frame(const rsx_overlay_frame* f, ImGuiIO& io)
     g_pad_prev = b;
     const bool left = (b & kLeft) || key_named("Left");
     const bool right = (b & kRight) || key_named("Right");
-    const bool up = (b & kUp) || key_named("Up");
-    const bool down = (b & kDown) || key_named("Down");
     const bool cross = (b & kCross) != 0;
     const bool circle = (b & kCircle) != 0;
     const bool enter = key_named("Enter");
@@ -1030,45 +1053,43 @@ void dod3_home_overlay_begin_frame(const rsx_overlay_frame* f, ImGuiIO& io)
 
     if (!cross && !enter && !space) g_confirm_hold = false;
     const bool inside = g_nav == kNavCategory || g_nav == kNavGamepadActive;
-    const bool feed_nav = inside && g_capture < 0 && !g_confirm_hold;
-    io.AddKeyEvent(ImGuiKey_GamepadDpadUp, feed_nav && (b & kUp));
-    io.AddKeyEvent(ImGuiKey_GamepadDpadDown, feed_nav && (b & kDown));
-    io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, feed_nav && (b & kLeft));
-    io.AddKeyEvent(ImGuiKey_GamepadDpadRight, feed_nav && (b & kRight));
+    const bool feed_nav = inside && g_capture < 0 && !g_confirm_hold && !g_exit_ask;
+    const uint16_t nav_bits = (g_nav == kNavGamepadActive) ? pad_dpad() : b;
+    io.AddKeyEvent(ImGuiKey_GamepadDpadUp, feed_nav && (nav_bits & kUp));
+    io.AddKeyEvent(ImGuiKey_GamepadDpadDown, feed_nav && (nav_bits & kDown));
+    io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, feed_nav && (nav_bits & kLeft));
+    io.AddKeyEvent(ImGuiKey_GamepadDpadRight, feed_nav && (nav_bits & kRight));
     io.AddKeyEvent(ImGuiKey_GamepadFaceDown, feed_nav && cross);
     io.AddKeyEvent(ImGuiKey_GamepadFaceRight, false);
     ImGui::SetNavCursorVisible(feed_nav);
 
-    if (g_capture < 0) {
+    if (g_exit_ask) {
+        if ((left && !g_left_prev) || (right && !g_right_prev)) g_exit_choice = 1 - g_exit_choice;
+        if (confirm) {
+            if (g_exit_choice == 0) {
+                g_exit_ask = false;
+                g_nav = kNavTabs;
+                g_focus_tab = -1;
+            } else {
+                g_exit_ask = false;
+            }
+        }
+        if (circle_edge) g_exit_ask = false;
+    } else if (g_capture < 0) {
         if (g_nav == kNavTabs) {
             if (pressed & kR1) request_tab(g_tab + 1);
             else if (pressed & kL1) request_tab(g_tab - 1);
-            if (right && !g_right_prev) request_tab(g_tab + 1);
-            if (left && !g_left_prev) request_tab(g_tab - 1);
             if (confirm) enter_category();
             if (circle_edge) set_open(false);
-        } else if (g_nav == kNavGamepadSection) {
-            if (down && !g_down_prev && g_pad_section == 0) {
-                g_pad_section = 1;
-                g_scroll_section = true;
-            }
-            if (up && !g_up_prev && g_pad_section == 1) {
-                g_pad_section = 0;
-                g_scroll_section = true;
-            }
-            if (confirm) enter_gamepad_section();
-            if (circle_edge) {
-                g_nav = kNavTabs;
-                g_circle_tap_us = 0;
-            }
         } else if (circle_edge) {
             if (circle_double()) {
                 if (g_nav == kNavGamepadActive) {
-                    g_nav = kNavGamepadSection;
-                    g_focus_tab = -1;
-                    g_scroll_section = true;
+                    g_exit_ask = true;
+                    g_exit_choice = 1;
+                    g_confirm_hold = true;
                 } else {
                     g_nav = kNavTabs;
+                    g_focus_tab = -1;
                 }
             }
         }
@@ -1081,24 +1102,28 @@ void dod3_home_overlay_begin_frame(const rsx_overlay_frame* f, ImGuiIO& io)
     g_e_prev = e;
     g_left_prev = left;
     g_right_prev = right;
-    g_up_prev = up;
-    g_down_prev = down;
     g_cross_prev = cross;
     g_enter_prev = enter;
     g_space_prev = space;
 
     g_list_scroll = 0;
-    if (SDL_Gamepad* gp = pad0()) {
-        const int ry = SDL_GetGamepadAxis(gp, SDL_GAMEPAD_AXIS_RIGHTY);
-        if (ry > 7000 || ry < -7000) g_list_scroll += (ry / 32767.0f) * 22.0f;
+    if (g_tab != kController && !g_exit_ask) {
+        if (SDL_Gamepad* gp = pad0()) {
+            const int ry = SDL_GetGamepadAxis(gp, SDL_GAMEPAD_AXIS_RIGHTY);
+            if (ry > 7000 || ry < -7000) g_list_scroll += (ry / 32767.0f) * 22.0f;
+        }
     }
     if (key_named("PageDown")) g_list_scroll += 96.0f;
     if (key_named("PageUp")) g_list_scroll -= 96.0f;
 
     io.AddKeyEvent(ImGuiKey_UpArrow, feed_nav && key_named("Up"));
     io.AddKeyEvent(ImGuiKey_DownArrow, feed_nav && key_named("Down"));
-    io.AddKeyEvent(ImGuiKey_LeftArrow, feed_nav && key_named("Left"));
-    io.AddKeyEvent(ImGuiKey_RightArrow, feed_nav && key_named("Right"));
+    io.AddKeyEvent(ImGuiKey_LeftArrow, feed_nav && g_nav != kNavGamepadActive && key_named("Left"));
+    io.AddKeyEvent(ImGuiKey_RightArrow, feed_nav && g_nav != kNavGamepadActive && key_named("Right"));
+    if (feed_nav && g_nav == kNavGamepadActive) {
+        io.AddKeyEvent(ImGuiKey_LeftArrow, key_named("Left"));
+        io.AddKeyEvent(ImGuiKey_RightArrow, key_named("Right"));
+    }
     io.AddKeyEvent(ImGuiKey_Enter, feed_nav && key_named("Enter"));
     io.AddKeyEvent(ImGuiKey_Space, feed_nav && key_named("Space"));
     feed_key(io, ImGuiKey_Escape, "Esc");
@@ -1163,6 +1188,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1, 1, 1, 0.09f));
     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(1, 1, 1, 0.08f));
     ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0.93f, 0.22f, 0.28f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_NavHighlight, ImVec4(0, 0, 0, 0));
 
     ImGui::Begin("##home", nullptr,
                  ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
@@ -1201,6 +1227,22 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     const char* tabs[kTabs] = { tr("Status"), tr("Achievements"), tr("Cheats"), tr("Controller"), tr("Quick Actions") };
     const float footer = px(28);
     const ImVec2 tab_min = ImGui::GetCursorScreenPos();
+    const float pill_w = px(34);
+    const float pill_h = px(22);
+    float tabs_x = tab_min.x;
+    if (g_nav == kNavTabs) {
+        ImDrawList* tdl = ImGui::GetWindowDrawList();
+        const ImVec2 p0(tab_min.x, tab_min.y + px(4));
+        tdl->AddRectFilled(p0, p0 + ImVec2(pill_w, pill_h), IM_COL32(255, 255, 255, 22), pill_h * 0.5f);
+        tdl->AddRect(p0, p0 + ImVec2(pill_w, pill_h), IM_COL32(220, 220, 226, 180), pill_h * 0.5f, 0, 1.2f);
+        const ImVec2 ts = ImGui::CalcTextSize("L1");
+        tdl->AddText(p0 + ImVec2((pill_w - ts.x) * 0.5f, (pill_h - ts.y) * 0.5f), IM_COL32(236, 236, 240, 255), "L1");
+        tabs_x += pill_w + px(8);
+        ImGui::SetCursorScreenPos(ImVec2(tabs_x, tab_min.y));
+    }
+    float tabs_end = tabs_x;
+    for (int i = 0; i < kTabs; i++)
+        tabs_end += ImGui::CalcTextSize(tabs[i]).x + ImGui::GetStyle().FramePadding.x * 2.0f + px(4);
     if (ImGui::BeginTabBar("##hometabs")) {
         for (int i = 0; i < kTabs; i++) {
             ImGuiTabItemFlags fl = (g_tab_req == i) ? ImGuiTabItemFlags_SetSelected : 0;
@@ -1209,10 +1251,14 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                     g_nav = kNavTabs;
                     g_focus_tab = -1;
                     g_circle_tap_us = 0;
+                    g_exit_ask = false;
                 }
                 g_tab = i;
                 ImGui::PushFont(fonts.regular, px(15));
-                ImGui::BeginChild("##tabbody", ImVec2(0, -footer), ImGuiChildFlags_None);
+                const ImGuiWindowFlags body_flags = (i == kController)
+                    ? ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse
+                    : 0;
+                ImGui::BeginChild("##tabbody", ImVec2(0, -footer), ImGuiChildFlags_None, body_flags);
                 if (i == kStatus) {
                     if (g_focus_tab == kStatus) g_focus_tab = -1;
                     draw_status(fonts, s, api);
@@ -1234,8 +1280,8 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                 } else if (i == kCheats) draw_cheats(fonts, s);
                 else if (i == kController) draw_controller(fonts, s);
                 else draw_actions(fonts, s);
-                if (g_nav == kNavTabs && ImGui::IsMouseClicked(0) && ImGui::IsWindowHovered()) enter_category();
-                if (i != kAchievements && g_list_scroll != 0.0f && ImGui::GetScrollMaxY() > 0)
+                if (g_nav == kNavTabs && !g_exit_ask && ImGui::IsMouseClicked(0) && ImGui::IsWindowHovered()) enter_category();
+                if (i != kAchievements && i != kController && g_list_scroll != 0.0f && ImGui::GetScrollMaxY() > 0)
                     ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() + g_list_scroll, 0.0f, ImGui::GetScrollMaxY()));
                 ImGui::EndChild();
                 ImGui::PushFont(fonts.regular, px(13));
@@ -1257,13 +1303,52 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
         }
     }
     if (g_nav == kNavTabs) {
-        ImGui::GetWindowDrawList()->AddRect(tab_min - ImVec2(px(6), px(4)),
-                                            ImVec2(tab_max.x, tab_min.y + px(36)), kCrimson, px(11), 0, px(2));
+        ImDrawList* tdl = ImGui::GetWindowDrawList();
+        const ImVec2 p0(tabs_end + px(8), tab_min.y + px(4));
+        tdl->AddRectFilled(p0, p0 + ImVec2(pill_w, pill_h), IM_COL32(255, 255, 255, 22), pill_h * 0.5f);
+        tdl->AddRect(p0, p0 + ImVec2(pill_w, pill_h), IM_COL32(220, 220, 226, 180), pill_h * 0.5f, 0, 1.2f);
+        const ImVec2 ts = ImGui::CalcTextSize("R1");
+        tdl->AddText(p0 + ImVec2((pill_w - ts.x) * 0.5f, (pill_h - ts.y) * 0.5f), IM_COL32(236, 236, 240, 255), "R1");
     }
     g_tab_req = -1;
     ImGui::PopFont();
     ImGui::End();
-    ImGui::PopStyleColor(9);
+    if (g_exit_ask) {
+        ImGui::GetForegroundDrawList()->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), IM_COL32(0, 0, 0, 140));
+        const ImVec2 box(px(420), px(168));
+        ImGui::SetNextWindowPos(ImVec2((W - box.x) * 0.5f, (H - box.y) * 0.5f), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(box, ImGuiCond_Always);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, px(12));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.07f, 0.07f, 0.09f, 0.98f));
+        ImGui::Begin("##exitpad", nullptr,
+                     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar);
+        ImGui::PushFont(fonts.semibold, px(18));
+        const char* ask = tr("Exit Gamepad category?");
+        ImGui::SetCursorPosX((box.x - ImGui::CalcTextSize(ask).x) * 0.5f);
+        ImGui::TextUnformatted(ask);
+        ImGui::PopFont();
+        ImGui::Dummy(ImVec2(0, px(18)));
+        const float bw = px(140);
+        ImGui::SetCursorPosX((box.x - bw * 2.0f - px(16)) * 0.5f);
+        ImGui::PushFont(fonts.semibold, px(16));
+        if (g_exit_choice == 0) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.12f, 0.16f, 0.95f));
+        if (ImGui::Button(tr("Yes"), ImVec2(bw, px(40)))) {
+            g_exit_ask = false;
+            g_nav = kNavTabs;
+            g_focus_tab = -1;
+        }
+        if (g_exit_choice == 0) ImGui::PopStyleColor();
+        ImGui::SameLine();
+        if (g_exit_choice == 1) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.12f, 0.16f, 0.95f));
+        if (ImGui::Button(tr("No"), ImVec2(bw, px(40)))) g_exit_ask = false;
+        if (g_exit_choice == 1) ImGui::PopStyleColor();
+        ImGui::PopFont();
+        ImGui::End();
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar();
+    }
+    ImGui::PopStyleColor(10);
     ImGui::PopStyleVar(6);
     ImGui::PopFont();
 }

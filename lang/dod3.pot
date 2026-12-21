@@ -2294,6 +2294,22 @@ msgid "X: remap | O x2: sections"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "X: remap | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press Circle again to leave the Gamepad category"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Exit Gamepad category?"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Left / Right: choose | X: confirm | O: cancel"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Press Circle again to return to the tabs"
 msgstr ""
 
