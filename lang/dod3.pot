@@ -2199,6 +2199,10 @@ msgstr ""
 msgid "Press a controller button. Esc or Circle cancels."
 msgstr ""
 
+#: src/ui/home_overlay.cpp
+msgid "Press a controller button. Esc cancels."
+msgstr ""
+
 #: src/ui/home_overlay.cpp src/ui/launcher.cpp
 msgid "Select a game button, then press its replacement. The two bindings swap."
 msgstr ""
@@ -2254,6 +2258,10 @@ msgid "PS / Home / Circle: close"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "PS / Home / Esc: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Status"
 msgstr ""
 
@@ -2267,6 +2275,30 @@ msgstr ""
 
 #: src/ui/home_overlay.cpp
 msgid "L1 / R1, Q / E: switch tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "L1 / R1: tabs | X: enter | O: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: select | O x2: tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Up / Down: section | X: enter | O: tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: remap | O x2: sections"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press Circle again to return to the tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press Circle again to return to the sections"
 msgstr ""
 
 #: src/ui/launcher.cpp

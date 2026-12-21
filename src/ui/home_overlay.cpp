@@ -69,6 +69,7 @@ using dod3::trc;
 using dod3::trf;
 
 enum Tab { kStatus, kAchievements, kCheats, kController, kActions, kTabs };
+enum NavLevel { kNavTabs, kNavCategory, kNavGamepadSection, kNavGamepadActive };
 
 std::atomic<bool> g_open{ false };
 bool g_guide_prev = false;
@@ -81,6 +82,13 @@ int g_tab_req = -1;          /* one frame: BeginTabItem selects this tab, then i
 int g_focus_tab = -1;        /* put focus on that tab's first control */
 float g_list_scroll = 0;     /* pixels to move the open list this frame */
 bool g_q_prev = false, g_e_prev = false;
+bool g_left_prev = false, g_right_prev = false, g_up_prev = false, g_down_prev = false;
+bool g_cross_prev = false, g_enter_prev = false, g_space_prev = false;
+NavLevel g_nav = kNavTabs;
+int g_pad_section = 0;       /* 0 diagram and chips, 1 bindings and reset */
+bool g_scroll_section = false;
+uint64_t g_circle_tap_us = 0;
+bool g_confirm_hold = false;
 int g_family = 1;
 int g_capture = -1;          /* game button waiting for a replacement, or -1 */
 bool g_capture_ready = false;
@@ -212,7 +220,13 @@ void set_open(bool on)
     g_toggle_lock_us = dod3_now_us() + 200000;
     g_capture = -1;
     g_pad_prev = pad_bits();   /* a button already held does not also change tabs */
-    if (on) g_focus_tab = g_tab;
+    g_circle_prev = (g_pad_prev & kCircle) != 0;
+    g_cross_prev = (g_pad_prev & kCross) != 0;
+    g_nav = kNavTabs;
+    g_pad_section = 0;
+    g_circle_tap_us = 0;
+    g_focus_tab = -1;
+    g_scroll_section = false;
     fprintf(stderr, "[home] overlay %s\n", on ? "open" : "closed");
 }
 
@@ -358,7 +372,54 @@ void request_tab(int tab)
 {
     g_tab = (tab + kTabs) % kTabs;
     g_tab_req = g_tab;
-    g_focus_tab = g_tab;
+    g_nav = kNavTabs;
+    g_focus_tab = -1;
+    g_circle_tap_us = 0;
+}
+
+void enter_category()
+{
+    g_circle_tap_us = 0;
+    g_confirm_hold = true;
+    if (g_tab == kController) {
+        g_nav = kNavGamepadSection;
+        g_scroll_section = true;
+    } else {
+        g_nav = kNavCategory;
+        g_focus_tab = g_tab;
+    }
+}
+
+void enter_gamepad_section()
+{
+    g_nav = kNavGamepadActive;
+    g_focus_tab = kController;
+    g_circle_tap_us = 0;
+    g_confirm_hold = true;
+    g_scroll_section = true;
+}
+
+const char* nav_footer()
+{
+    if (g_circle_tap_us && dod3_now_us() - g_circle_tap_us < 550000) {
+        if (g_nav == kNavGamepadActive) return tr("Press Circle again to return to the sections");
+        return tr("Press Circle again to return to the tabs");
+    }
+    if (g_nav == kNavTabs) return tr("L1 / R1: tabs | X: enter | O: close");
+    if (g_nav == kNavGamepadSection) return tr("Up / Down: section | X: enter | O: tabs");
+    if (g_nav == kNavGamepadActive) return tr("X: remap | O x2: sections");
+    return tr("X: select | O x2: tabs");
+}
+
+bool circle_double()
+{
+    const uint64_t now = dod3_now_us();
+    if (g_circle_tap_us && now - g_circle_tap_us <= 550000) {
+        g_circle_tap_us = 0;
+        return true;
+    }
+    g_circle_tap_us = now;
+    return false;
 }
 
 constexpr ImU32 kCrimson = IM_COL32(222, 48, 62, 255);
@@ -698,9 +759,9 @@ void draw_controller(const Fonts& fonts, float s)
     ImGui::Text("%s: %s    %s", tr("Gamepad"), family_name(g_family),
                 chosen ? tr("Chosen in settings") : tr("Auto-detected"));
     ImGui::Spacing();
-    if (g_capture < 0) take_focus(kController);
-    ImGui::TextWrapped("%s", g_capture >= 0 ? tr("Press a controller button. Esc or Circle cancels.")
+    ImGui::TextWrapped("%s", g_capture >= 0 ? tr("Press a controller button. Esc cancels.")
                                             : tr("Select a game button, then press its replacement. The two bindings swap."));
+    const ImVec2 diagram0 = ImGui::GetCursorScreenPos();
 
     const LivePad live = live_pad();
     dod3pad::Map map = dod3pad::live(g_family);
@@ -750,19 +811,22 @@ void draw_controller(const Fonts& fonts, float s)
             const bool lit = remapped || g_capture == id || live.down[id];
             if (lit) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.35f, 0.40f, 1));
             if (live.down[id]) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.12f, 0.16f, 0.85f));
-            if (i == 0 && g_capture < 0) take_focus(kController);
+            if (g_nav == kNavGamepadActive && g_pad_section == 0 && i == 0 && id == kLeft[0]) take_focus(kController);
             if (ImGui::Button(label, ImVec2(col_w - px(8), h))) {
+                g_pad_section = 0;
+                enter_gamepad_section();
                 g_capture = id;
                 g_capture_ready = false;
+            }
+            if (ImGui::IsItemClicked()) {
+                g_pad_section = 0;
+                g_nav = kNavGamepadActive;
             }
             if (live.down[id]) ImGui::PopStyleColor();
             if (lit) ImGui::PopStyleColor();
             focus_ring();
-            hot[id] = ImGui::IsItemHovered() || ImGui::IsItemFocused() || g_capture == id || live.down[id];
-            const ImVec2 chip = ImGui::GetItemRectMin() + ImVec2(right ? 0 : ImGui::GetItemRectSize().x, ImGui::GetItemRectSize().y * 0.5f);
-            const Pt a = ctrl_anchor(g_family, id);
-            const ImVec2 at = pad_o + ImVec2(a.x * pad_sz.x, a.y * pad_sz.y);
-            dl->AddLine(chip, at, hot[id] ? kCrimson : IM_COL32(180, 180, 188, 140), hot[id] ? 2.0f : 1.0f);
+            const bool nav_hot = g_nav == kNavGamepadActive && (ImGui::IsItemHovered() || ImGui::IsItemFocused());
+            hot[id] = nav_hot || g_capture == id || live.down[id];
             ImGui::PopID();
             ImGui::SetCursorScreenPos(saved);
         }
@@ -790,17 +854,29 @@ void draw_controller(const Fonts& fonts, float s)
         if (hot[id] && !live.down[id]) draw_glow(dl, at, socket * 0.7f, id, 0.7f);
         draw_stick(dl, at, socket, id == 1 ? live.lx : live.rx, id == 1 ? live.ly : live.ry, live.down[id]);
     }
+    const ImVec2 diagram1(area.x + avail, ImGui::GetCursorScreenPos().y);
+    if (g_nav == kNavGamepadSection && g_pad_section == 0)
+        dl->AddRect(diagram0 - ImVec2(px(6), px(4)), diagram1 + ImVec2(px(6), px(6)), kCrimson, px(8), 0, px(2.2f));
+    if (g_scroll_section && g_pad_section == 0) ImGui::SetScrollHereY(0.0f);
 
     ImGui::Spacing();
+    const ImVec2 bind0 = ImGui::GetCursorScreenPos();
     ImGui::TextUnformatted(tr("Bindings"));
     for (int i = 0; i < 16; i++) {
         ImGui::PushID(200 + i);
         char label[64];
         snprintf(label, sizeof label, "%s: %s", dod3pad::buttons[i], dod3pad::label(g_family, map.physical[i]));
         if (live.down[i]) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.12f, 0.16f, 0.85f));
+        if (g_nav == kNavGamepadActive && g_pad_section == 1 && i == 0) take_focus(kController);
         if (ImGui::Button(label, ImVec2(px(280), 0))) {
+            g_pad_section = 1;
+            enter_gamepad_section();
             g_capture = i;
             g_capture_ready = false;
+        }
+        if (ImGui::IsItemClicked()) {
+            g_pad_section = 1;
+            g_nav = kNavGamepadActive;
         }
         if (live.down[i]) ImGui::PopStyleColor();
         focus_ring();
@@ -809,11 +885,20 @@ void draw_controller(const Fonts& fonts, float s)
     }
     ImGui::NewLine();
     if (ImGui::Button(tr("Reset Controller"))) save_map(g_family, {});
+    if (ImGui::IsItemClicked()) {
+        g_pad_section = 1;
+        g_nav = kNavGamepadActive;
+    }
     focus_ring();
+    const ImVec2 bind1(area.x + avail, ImGui::GetCursorScreenPos().y);
+    if (g_nav == kNavGamepadSection && g_pad_section == 1)
+        dl->AddRect(bind0 - ImVec2(px(6), px(4)), bind1 + ImVec2(px(6), px(6)), kCrimson, px(8), 0, px(2.2f));
+    if (g_scroll_section && g_pad_section == 1) ImGui::SetScrollHereY(0.35f);
+    g_scroll_section = false;
     ImGui::PopFont();
 
     if (g_capture >= 0) {
-        if (key_named("Esc") || (pad_bits() & kCircle)) {
+        if (key_named("Esc")) {
             g_capture = -1;
             return;
         }
@@ -908,12 +993,8 @@ void dod3_home_overlay_poll()
         return;
     }
     const bool esc = key_named("Esc");
-    const bool circle = (pad_bits() & kCircle) != 0;
-    if (g_capture < 0) {
-        if ((esc && !g_esc_prev) || (circle && !g_circle_prev)) set_open(false);
-    }
+    if (g_capture < 0 && esc && !g_esc_prev) set_open(false);
     g_esc_prev = esc;
-    g_circle_prev = circle;
 }
 
 bool dod3_home_overlay_open() { return g_open.load(std::memory_order_relaxed); }
@@ -935,20 +1016,76 @@ void dod3_home_overlay_begin_frame(const rsx_overlay_frame* f, ImGuiIO& io)
     const uint16_t b = pad_bits();
     const uint16_t pressed = b & ~g_pad_prev;
     g_pad_prev = b;
-    io.AddKeyEvent(ImGuiKey_GamepadDpadUp, (b & kUp) != 0);
-    io.AddKeyEvent(ImGuiKey_GamepadDpadDown, (b & kDown) != 0);
-    io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, (b & kLeft) != 0);
-    io.AddKeyEvent(ImGuiKey_GamepadDpadRight, (b & kRight) != 0);
-    io.AddKeyEvent(ImGuiKey_GamepadFaceDown, (b & kCross) != 0);
-    io.AddKeyEvent(ImGuiKey_GamepadFaceRight, (b & kCircle) != 0);
-    /* L1 / R1 are the tab bumpers, not ImGui navigation. A remap capture keeps them. */
-    if (g_capture < 0 && (pressed & (kL1 | kR1))) request_tab(g_tab + ((pressed & kR1) ? 1 : kTabs - 1));
+    const bool left = (b & kLeft) || key_named("Left");
+    const bool right = (b & kRight) || key_named("Right");
+    const bool up = (b & kUp) || key_named("Up");
+    const bool down = (b & kDown) || key_named("Down");
+    const bool cross = (b & kCross) != 0;
+    const bool circle = (b & kCircle) != 0;
+    const bool enter = key_named("Enter");
+    const bool space = key_named("Space");
+    const bool confirm = (cross && !g_cross_prev) || (enter && !g_enter_prev) || (space && !g_space_prev);
+    const bool circle_edge = circle && !g_circle_prev;
+    g_circle_prev = circle;
+
+    if (!cross && !enter && !space) g_confirm_hold = false;
+    const bool inside = g_nav == kNavCategory || g_nav == kNavGamepadActive;
+    const bool feed_nav = inside && g_capture < 0 && !g_confirm_hold;
+    io.AddKeyEvent(ImGuiKey_GamepadDpadUp, feed_nav && (b & kUp));
+    io.AddKeyEvent(ImGuiKey_GamepadDpadDown, feed_nav && (b & kDown));
+    io.AddKeyEvent(ImGuiKey_GamepadDpadLeft, feed_nav && (b & kLeft));
+    io.AddKeyEvent(ImGuiKey_GamepadDpadRight, feed_nav && (b & kRight));
+    io.AddKeyEvent(ImGuiKey_GamepadFaceDown, feed_nav && cross);
+    io.AddKeyEvent(ImGuiKey_GamepadFaceRight, false);
+    ImGui::SetNavCursorVisible(feed_nav);
+
+    if (g_capture < 0) {
+        if (g_nav == kNavTabs) {
+            if (pressed & kR1) request_tab(g_tab + 1);
+            else if (pressed & kL1) request_tab(g_tab - 1);
+            if (right && !g_right_prev) request_tab(g_tab + 1);
+            if (left && !g_left_prev) request_tab(g_tab - 1);
+            if (confirm) enter_category();
+            if (circle_edge) set_open(false);
+        } else if (g_nav == kNavGamepadSection) {
+            if (down && !g_down_prev && g_pad_section == 0) {
+                g_pad_section = 1;
+                g_scroll_section = true;
+            }
+            if (up && !g_up_prev && g_pad_section == 1) {
+                g_pad_section = 0;
+                g_scroll_section = true;
+            }
+            if (confirm) enter_gamepad_section();
+            if (circle_edge) {
+                g_nav = kNavTabs;
+                g_circle_tap_us = 0;
+            }
+        } else if (circle_edge) {
+            if (circle_double()) {
+                if (g_nav == kNavGamepadActive) {
+                    g_nav = kNavGamepadSection;
+                    g_focus_tab = -1;
+                    g_scroll_section = true;
+                } else {
+                    g_nav = kNavTabs;
+                }
+            }
+        }
+    }
     const bool q = key_named("Q") || key_named("LBracket");
     const bool e = key_named("E") || key_named("RBracket");
-    if (g_capture < 0 && q && !g_q_prev) request_tab(g_tab - 1);
-    if (g_capture < 0 && e && !g_e_prev) request_tab(g_tab + 1);
+    if (g_capture < 0 && g_nav == kNavTabs && q && !g_q_prev) request_tab(g_tab - 1);
+    if (g_capture < 0 && g_nav == kNavTabs && e && !g_e_prev) request_tab(g_tab + 1);
     g_q_prev = q;
     g_e_prev = e;
+    g_left_prev = left;
+    g_right_prev = right;
+    g_up_prev = up;
+    g_down_prev = down;
+    g_cross_prev = cross;
+    g_enter_prev = enter;
+    g_space_prev = space;
 
     g_list_scroll = 0;
     if (SDL_Gamepad* gp = pad0()) {
@@ -958,12 +1095,12 @@ void dod3_home_overlay_begin_frame(const rsx_overlay_frame* f, ImGuiIO& io)
     if (key_named("PageDown")) g_list_scroll += 96.0f;
     if (key_named("PageUp")) g_list_scroll -= 96.0f;
 
-    feed_key(io, ImGuiKey_UpArrow, "Up");
-    feed_key(io, ImGuiKey_DownArrow, "Down");
-    feed_key(io, ImGuiKey_LeftArrow, "Left");
-    feed_key(io, ImGuiKey_RightArrow, "Right");
-    feed_key(io, ImGuiKey_Enter, "Enter");
-    feed_key(io, ImGuiKey_Space, "Space");
+    io.AddKeyEvent(ImGuiKey_UpArrow, feed_nav && key_named("Up"));
+    io.AddKeyEvent(ImGuiKey_DownArrow, feed_nav && key_named("Down"));
+    io.AddKeyEvent(ImGuiKey_LeftArrow, feed_nav && key_named("Left"));
+    io.AddKeyEvent(ImGuiKey_RightArrow, feed_nav && key_named("Right"));
+    io.AddKeyEvent(ImGuiKey_Enter, feed_nav && key_named("Enter"));
+    io.AddKeyEvent(ImGuiKey_Space, feed_nav && key_named("Space"));
     feed_key(io, ImGuiKey_Escape, "Esc");
     feed_key(io, ImGuiKey_Tab, "Tab");
 
@@ -1016,6 +1153,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(36), px(22)));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(12), px(8)));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(12), px(10)));
+    ImGui::PushStyleVar(ImGuiStyleVar_TabRounding, px(11));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.035f, 0.035f, 0.05f, 0.94f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_Tab, ImVec4(1, 1, 1, 0.06f));
@@ -1055,17 +1193,23 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     ImGui::PushFont(fonts.regular, px(14));
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + px(4));
     ImGui::TextColored(ImVec4(0.72f, 0.70f, 0.74f, 1), "   %s  %s", family_name(kind), bat);
-    ImGui::SameLine(ImGui::GetWindowWidth() - px(36) - ImGui::CalcTextSize(tr("PS / Home / Circle: close")).x);
-    ImGui::TextColored(ImVec4(0.62f, 0.60f, 0.66f, 1), "%s", tr("PS / Home / Circle: close"));
+    ImGui::SameLine(ImGui::GetWindowWidth() - px(36) - ImGui::CalcTextSize(tr("PS / Home / Esc: close")).x);
+    ImGui::TextColored(ImVec4(0.62f, 0.60f, 0.66f, 1), "%s", tr("PS / Home / Esc: close"));
     ImGui::PopFont();
 
     ImGui::PushFont(fonts.semibold, px(15));
     const char* tabs[kTabs] = { tr("Status"), tr("Achievements"), tr("Cheats"), tr("Controller"), tr("Quick Actions") };
     const float footer = px(28);
+    const ImVec2 tab_min = ImGui::GetCursorScreenPos();
     if (ImGui::BeginTabBar("##hometabs")) {
         for (int i = 0; i < kTabs; i++) {
             ImGuiTabItemFlags fl = (g_tab_req == i) ? ImGuiTabItemFlags_SetSelected : 0;
             if (ImGui::BeginTabItem(tabs[i], nullptr, fl)) {
+                if (g_tab != i) {
+                    g_nav = kNavTabs;
+                    g_focus_tab = -1;
+                    g_circle_tap_us = 0;
+                }
                 g_tab = i;
                 ImGui::PushFont(fonts.regular, px(15));
                 ImGui::BeginChild("##tabbody", ImVec2(0, -footer), ImGuiChildFlags_None);
@@ -1090,11 +1234,12 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                 } else if (i == kCheats) draw_cheats(fonts, s);
                 else if (i == kController) draw_controller(fonts, s);
                 else draw_actions(fonts, s);
+                if (g_nav == kNavTabs && ImGui::IsMouseClicked(0) && ImGui::IsWindowHovered()) enter_category();
                 if (i != kAchievements && g_list_scroll != 0.0f && ImGui::GetScrollMaxY() > 0)
                     ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() + g_list_scroll, 0.0f, ImGui::GetScrollMaxY()));
                 ImGui::EndChild();
                 ImGui::PushFont(fonts.regular, px(13));
-                ImGui::TextColored(ImVec4(0.62f, 0.60f, 0.66f, 1), "%s", tr("L1 / R1, Q / E: switch tabs"));
+                ImGui::TextColored(ImVec4(0.62f, 0.60f, 0.66f, 1), "%s", nav_footer());
                 ImGui::PopFont();
                 ImGui::PopFont();
                 ImGui::EndTabItem();
@@ -1102,11 +1247,24 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
         }
         ImGui::EndTabBar();
     }
+    const ImVec2 tab_max(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - px(36), ImGui::GetCursorScreenPos().y);
+    if (ImGui::IsMouseClicked(0)) {
+        const ImVec2 m = ImGui::GetIO().MousePos;
+        if (m.y >= tab_min.y && m.y <= tab_min.y + px(42) && m.x >= tab_min.x && m.x <= tab_max.x) {
+            g_nav = kNavTabs;
+            g_focus_tab = -1;
+            g_circle_tap_us = 0;
+        }
+    }
+    if (g_nav == kNavTabs) {
+        ImGui::GetWindowDrawList()->AddRect(tab_min - ImVec2(px(6), px(4)),
+                                            ImVec2(tab_max.x, tab_min.y + px(36)), kCrimson, px(11), 0, px(2));
+    }
     g_tab_req = -1;
     ImGui::PopFont();
     ImGui::End();
     ImGui::PopStyleColor(9);
-    ImGui::PopStyleVar(5);
+    ImGui::PopStyleVar(6);
     ImGui::PopFont();
 }
 

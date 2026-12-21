@@ -2213,6 +2213,10 @@ msgstr "Выбран в настройках"
 msgid "Press a controller button. Esc or Circle cancels."
 msgstr "Нажмите кнопку геймпада. Esc или Circle отменяет."
 
+#: src/ui/home_overlay.cpp
+msgid "Press a controller button. Esc cancels."
+msgstr "Нажмите кнопку геймпада. Esc отменяет."
+
 #: src/ui/home_overlay.cpp src/ui/launcher.cpp
 msgid "Select a game button, then press its replacement. The two bindings swap."
 msgstr "Выберите кнопку в игре и нажмите новую кнопку. Их назначения поменяются местами."
@@ -2268,6 +2272,10 @@ msgid "PS / Home / Circle: close"
 msgstr "PS / Home / Circle: закрыть"
 
 #: src/ui/home_overlay.cpp
+msgid "PS / Home / Esc: close"
+msgstr "PS / Home / Esc: закрыть"
+
+#: src/ui/home_overlay.cpp
 msgid "Status"
 msgstr "Состояние"
 
@@ -2282,6 +2290,30 @@ msgstr "Быстрые действия"
 #: src/ui/home_overlay.cpp
 msgid "L1 / R1, Q / E: switch tabs"
 msgstr "L1 / R1, Q / E: смена вкладок"
+
+#: src/ui/home_overlay.cpp
+msgid "L1 / R1: tabs | X: enter | O: close"
+msgstr "L1 / R1: вкладки | X: войти | O: закрыть"
+
+#: src/ui/home_overlay.cpp
+msgid "X: select | O x2: tabs"
+msgstr "X: выбрать | O x2: к вкладкам"
+
+#: src/ui/home_overlay.cpp
+msgid "Up / Down: section | X: enter | O: tabs"
+msgstr "Вверх / Вниз: область | X: войти | O: к вкладкам"
+
+#: src/ui/home_overlay.cpp
+msgid "X: remap | O x2: sections"
+msgstr "X: переназначить | O x2: к областям"
+
+#: src/ui/home_overlay.cpp
+msgid "Press Circle again to return to the tabs"
+msgstr "Нажмите Circle ещё раз, чтобы вернуться к вкладкам"
+
+#: src/ui/home_overlay.cpp
+msgid "Press Circle again to return to the sections"
+msgstr "Нажмите Circle ещё раз, чтобы вернуться к областям"
 
 #: src/ui/launcher.cpp
 msgid "Display"
