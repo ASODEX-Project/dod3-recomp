@@ -2184,6 +2184,18 @@ msgid "Active controller"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "Gamepad"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Auto-detected"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Chosen in settings"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Press a controller button. Esc or Circle cancels."
 msgstr ""
 

@@ -2198,6 +2198,18 @@ msgid "Active controller"
 msgstr "Активный геймпад"
 
 #: src/ui/home_overlay.cpp
+msgid "Gamepad"
+msgstr "Геймпад"
+
+#: src/ui/home_overlay.cpp
+msgid "Auto-detected"
+msgstr "Определён автоматически"
+
+#: src/ui/home_overlay.cpp
+msgid "Chosen in settings"
+msgstr "Выбран в настройках"
+
+#: src/ui/home_overlay.cpp
 msgid "Press a controller button. Esc or Circle cancels."
 msgstr "Нажмите кнопку геймпада. Esc или Circle отменяет."
 

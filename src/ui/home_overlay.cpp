@@ -35,6 +35,8 @@ extern "C" int rsx_vulkan_engine_cursor(float* x, float* y, unsigned* buttons);
 #include "ui/trophies.h"
 #include "util.h"
 
+#include "pad_sprites.h"
+
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -50,6 +52,10 @@ extern "C" int rsx_vulkan_engine_cursor(float* x, float* y, unsigned* buttons);
 #include <vector>
 
 extern "C" int cellPad_host_kind(uint32_t port);
+namespace dod3setup {
+bool png_rgba(const std::vector<uint8_t>& file, std::vector<uint8_t>* rgba, int* w, int* h);
+}
+
 void dod3_quit();
 const char* dod3_settings_path();
 void dod3_overlay_perf_stats(float* fps, float* ms, float* worst);
@@ -357,7 +363,6 @@ void request_tab(int tab)
 
 constexpr ImU32 kCrimson = IM_COL32(222, 48, 62, 255);
 constexpr ImU32 kCrimsonFill = IM_COL32(196, 30, 45, 56);
-constexpr ImU32 kWire = IM_COL32(214, 214, 220, 220);
 
 void focus_ring()
 {
@@ -449,37 +454,162 @@ void draw_cheats(const Fonts& fonts, float s)
 
 struct Pt { float x, y; };
 
+/* Normalised (u, v) on each sprite, measured from the wireframe PNGs.
+ * Order matches dod3pad buttons: Select, L3, R3, Start, Up, Right, Down, Left,
+ * L2, R2, L1, R1, North, East, South, West. */
+const Pt kAnchor[6][16] = {
+    {},
+    {   /* Xbox */
+        { 0.332f, 0.469f }, { 0.237f, 0.301f }, { 0.631f, 0.524f }, { 0.410f, 0.474f },
+        { 0.367f, 0.471f }, { 0.413f, 0.532f }, { 0.367f, 0.594f }, { 0.320f, 0.532f },
+        { 0.264f, 0.054f }, { 0.735f, 0.054f }, { 0.221f, 0.110f }, { 0.775f, 0.117f },
+        { 0.759f, 0.203f }, { 0.830f, 0.306f }, { 0.759f, 0.404f }, { 0.691f, 0.306f },
+    },
+    {   /* PS3 */
+        { 0.392f, 0.345f }, { 0.354f, 0.553f }, { 0.646f, 0.553f }, { 0.607f, 0.344f },
+        { 0.210f, 0.258f }, { 0.285f, 0.365f }, { 0.226f, 0.451f }, { 0.148f, 0.345f },
+        { 0.218f, 0.045f }, { 0.782f, 0.045f }, { 0.238f, 0.145f }, { 0.762f, 0.143f },
+        { 0.785f, 0.231f }, { 0.860f, 0.346f }, { 0.785f, 0.455f }, { 0.710f, 0.346f },
+    },
+    {   /* PS4 */
+        { 0.317f, 0.151f }, { 0.343f, 0.512f }, { 0.657f, 0.512f }, { 0.684f, 0.152f },
+        { 0.200f, 0.221f }, { 0.264f, 0.300f }, { 0.206f, 0.372f }, { 0.143f, 0.293f },
+        { 0.210f, 0.043f }, { 0.789f, 0.043f }, { 0.196f, 0.120f }, { 0.801f, 0.123f },
+        { 0.804f, 0.187f }, { 0.871f, 0.297f }, { 0.804f, 0.407f }, { 0.733f, 0.297f },
+    },
+    {   /* PS5 */
+        { 0.300f, 0.179f }, { 0.343f, 0.487f }, { 0.657f, 0.487f }, { 0.710f, 0.184f },
+        { 0.196f, 0.230f }, { 0.239f, 0.290f }, { 0.199f, 0.345f }, { 0.157f, 0.286f },
+        { 0.218f, 0.043f }, { 0.781f, 0.043f }, { 0.222f, 0.121f }, { 0.780f, 0.122f },
+        { 0.807f, 0.180f }, { 0.875f, 0.281f }, { 0.804f, 0.392f }, { 0.736f, 0.286f },
+    },
+    {   /* Switch */
+        { 0.375f, 0.202f }, { 0.226f, 0.306f }, { 0.635f, 0.500f }, { 0.624f, 0.202f },
+        { 0.333f, 0.446f }, { 0.391f, 0.508f }, { 0.350f, 0.559f }, { 0.296f, 0.490f },
+        { 0.257f, 0.050f }, { 0.742f, 0.050f }, { 0.193f, 0.107f }, { 0.803f, 0.112f },
+        { 0.766f, 0.206f }, { 0.838f, 0.306f }, { 0.766f, 0.406f }, { 0.695f, 0.306f },
+    },
+};
+
+/* Stick socket radius, as a fraction of the sprite width. */
+const float kStickR[6] = { 0, 0.035f, 0.039f, 0.034f, 0.034f, 0.038f };
+
 Pt ctrl_anchor(int family, int id)
 {
-    const bool offset = family == 1 || family == 5;   /* Xbox and Switch: sticks are staggered */
-    const Pt dpad = offset ? Pt{ 0.30f, 0.66f } : Pt{ 0.30f, 0.44f };
-    const Pt face = Pt{ 0.72f, offset ? 0.40f : 0.44f };
-    const Pt ls = offset ? Pt{ 0.32f, 0.36f } : Pt{ 0.38f, 0.68f };
-    const Pt rs = offset ? Pt{ 0.56f, 0.68f } : Pt{ 0.62f, 0.68f };
-    const Pt sel = offset ? Pt{ 0.44f, 0.28f } : Pt{ 0.42f, 0.30f };
-    const Pt start = offset ? Pt{ 0.56f, 0.28f } : Pt{ 0.58f, 0.30f };
-    const float d = 0.072f;
-    switch (id) {
-    case 8: return { 0.26f, 0.05f };
-    case 9: return { 0.74f, 0.05f };
-    case 10: return { 0.26f, 0.15f };
-    case 11: return { 0.74f, 0.15f };
-    case 4: return { dpad.x, dpad.y - d };
-    case 6: return { dpad.x, dpad.y + d };
-    case 7: return { dpad.x - d, dpad.y };
-    case 5: return { dpad.x + d, dpad.y };
-    case 12: return { face.x, face.y - d };
-    case 13: return { face.x + d, face.y };
-    case 14: return { face.x, face.y + d };
-    case 15: return { face.x - d, face.y };
-    case 1: return ls;
-    case 2: return rs;
-    case 0: return sel;
-    default: return start;
+    if (family < 1 || family > 5 || id < 0 || id > 15) return { 0.5f, 0.5f };
+    return kAnchor[family][id];
+}
+
+struct PadTex {
+    ImTextureData* tex = nullptr;
+    int w = 0, h = 0;
+    bool tried = false;
+};
+PadTex g_pad_tex[6];
+
+const unsigned char* pad_png(int family, size_t* n)
+{
+    switch (family) {
+    case 1: *n = sizeof kPadPng_xbox; return kPadPng_xbox;
+    case 2: *n = sizeof kPadPng_ps3; return kPadPng_ps3;
+    case 3: *n = sizeof kPadPng_ps4; return kPadPng_ps4;
+    case 4: *n = sizeof kPadPng_ps5; return kPadPng_ps5;
+    case 5: *n = sizeof kPadPng_switch; return kPadPng_switch;
+    default: *n = 0; return nullptr;
     }
 }
 
-const char* face_glyph(int family, int id)
+ImTextureData* pad_texture(int family, int* w, int* h)
+{
+    if (family < 1 || family > 5) return nullptr;
+    PadTex& t = g_pad_tex[family];
+    if (!t.tried) {
+        t.tried = true;
+        size_t n = 0;
+        const unsigned char* png = pad_png(family, &n);
+        if (png && n) {
+            std::vector<uint8_t> file(png, png + n), rgba;
+            if (dod3setup::png_rgba(file, &rgba, &t.w, &t.h) && t.w > 0 && t.h > 0)
+                t.tex = art_texture(rgba, t.w, t.h);
+        }
+    }
+    if (w) *w = t.w;
+    if (h) *h = t.h;
+    return t.tex;
+}
+
+/* The launcher's button-prompt style, when the player picked one. Keyboard
+ * and Auto leave the diagram to the pad that is plugged in. */
+int prompt_family()
+{
+    const char* p = getenv("DOD3_PROMPTS");
+    if (!p || !*p) return 0;
+    if (!strcmp(p, "xbox")) return 1;
+    if (!strcmp(p, "ps3")) return 2;
+    if (!strcmp(p, "ps4")) return 3;
+    if (!strcmp(p, "ps5")) return 4;
+    if (!strcmp(p, "switch")) return 5;
+    return 0;
+}
+
+int sdl_family()
+{
+    SDL_Gamepad* g = pad0();
+    if (!g) return 2;   /* PS3, the game's own pad, when nothing is connected */
+    switch (SDL_GetGamepadType(g)) {
+    case SDL_GAMEPAD_TYPE_PS5: return 4;
+    case SDL_GAMEPAD_TYPE_PS4: return 3;
+    case SDL_GAMEPAD_TYPE_PS3: return 2;
+    case SDL_GAMEPAD_TYPE_XBOX360:
+    case SDL_GAMEPAD_TYPE_XBOXONE: return 1;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return 5;
+    default: return 2;
+    }
+}
+
+struct LivePad {
+    bool down[16] = {};
+    float trig[2] = {};
+    float lx = 0, ly = 0, rx = 0, ry = 0;
+};
+
+LivePad live_pad()
+{
+    LivePad s;
+    SDL_Gamepad* g = pad0();
+    if (!g) return s;
+    auto axis = [&](SDL_GamepadAxis a) {
+        return std::clamp(SDL_GetGamepadAxis(g, a) / 32767.0f, -1.0f, 1.0f);
+    };
+    s.lx = axis(SDL_GAMEPAD_AXIS_LEFTX);
+    s.ly = axis(SDL_GAMEPAD_AXIS_LEFTY);
+    s.rx = axis(SDL_GAMEPAD_AXIS_RIGHTX);
+    s.ry = axis(SDL_GAMEPAD_AXIS_RIGHTY);
+    s.trig[0] = std::clamp(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) / 32767.0f, 0.0f, 1.0f);
+    s.trig[1] = std::clamp(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) / 32767.0f, 0.0f, 1.0f);
+    s.down[0] = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_BACK);
+    s.down[1] = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    s.down[2] = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+    s.down[3] = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_START);
+    s.down[4] = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_UP);
+    s.down[5] = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    s.down[6] = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    s.down[7] = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+    s.down[8] = s.trig[0] > 0.08f;
+    s.down[9] = s.trig[1] > 0.08f;
+    s.down[10] = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+    s.down[11] = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    s.down[12] = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_NORTH);
+    s.down[13] = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_EAST);
+    s.down[14] = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_SOUTH);
+    s.down[15] = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_WEST);
+    return s;
+}
+
+const char* face_letter(int family, int id)
 {
     if (family == 1) {
         if (id == 12) return "Y";
@@ -487,113 +617,117 @@ const char* face_glyph(int family, int id)
         if (id == 14) return "A";
         return "X";
     }
-    if (family == 5) {
-        if (id == 12) return "X";
-        if (id == 13) return "A";
-        if (id == 14) return "B";
-        return "Y";
-    }
-    if (id == 12) return "\xE2\x96\xB3";
-    if (id == 13) return "\xE2\x97\x8B";
-    if (id == 14) return "\xC3\x97";
-    return "\xE2\x96\xA1";
+    if (id == 12) return "X";
+    if (id == 13) return "A";
+    if (id == 14) return "B";
+    return "Y";
 }
 
-void draw_body(ImDrawList* dl, ImVec2 o, ImVec2 sz, int family)
+void draw_face_mark(ImDrawList* dl, ImVec2 c, float r, int family, int id, ImU32 col)
 {
-    Pt shape[16];
-    int n = 0;
-    auto add = [&](float x, float y) { shape[n++] = { x, y }; };
-    if (family == 4) {   /* DualSense: tall touchpad, deep grips */
-        add(0.20f, 0.20f); add(0.32f, 0.10f); add(0.68f, 0.10f); add(0.80f, 0.20f);
-        add(0.94f, 0.34f); add(0.98f, 0.55f); add(0.86f, 0.82f); add(0.68f, 0.96f);
-        add(0.54f, 0.86f); add(0.46f, 0.86f); add(0.32f, 0.96f); add(0.14f, 0.82f);
-        add(0.02f, 0.55f); add(0.06f, 0.34f);
-    } else if (family == 3) {   /* DualShock 4 */
-        add(0.18f, 0.22f); add(0.30f, 0.12f); add(0.70f, 0.12f); add(0.82f, 0.22f);
-        add(0.96f, 0.40f); add(0.94f, 0.62f); add(0.80f, 0.88f); add(0.62f, 0.96f);
-        add(0.38f, 0.96f); add(0.20f, 0.88f); add(0.06f, 0.62f); add(0.04f, 0.40f);
-    } else if (family == 2) {   /* DualShock 3 */
-        add(0.16f, 0.24f); add(0.28f, 0.14f); add(0.72f, 0.14f); add(0.84f, 0.24f);
-        add(0.97f, 0.46f); add(0.90f, 0.74f); add(0.72f, 0.94f); add(0.28f, 0.94f);
-        add(0.10f, 0.74f); add(0.03f, 0.46f);
-    } else if (family == 5) {   /* Switch Pro */
-        add(0.18f, 0.16f); add(0.82f, 0.16f); add(0.96f, 0.30f); add(0.96f, 0.70f);
-        add(0.82f, 0.94f); add(0.18f, 0.94f); add(0.04f, 0.70f); add(0.04f, 0.30f);
-    } else {   /* Xbox */
-        add(0.14f, 0.18f); add(0.36f, 0.10f); add(0.64f, 0.10f); add(0.86f, 0.18f);
-        add(0.98f, 0.36f); add(0.96f, 0.68f); add(0.78f, 0.94f); add(0.22f, 0.94f);
-        add(0.04f, 0.68f); add(0.02f, 0.36f);
+    if (family == 1 || family == 5) {
+        const char* g = face_letter(family, id);
+        const float fs = r * 1.15f;
+        const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, g);
+        dl->AddText(ImGui::GetFont(), fs, c - ts * 0.5f, col, g);
+        return;
     }
-    ImVec2 v[16];
-    for (int i = 0; i < n; i++) v[i] = o + ImVec2(shape[i].x * sz.x, shape[i].y * sz.y);
-    dl->AddPolyline(v, n, kWire, ImDrawFlags_Closed, 1.6f);
-    if (family >= 2 && family <= 4) {
-        const ImVec2 a = o + ImVec2(sz.x * (family == 4 ? 0.34f : 0.32f), sz.y * 0.16f);
-        const ImVec2 b = o + ImVec2(sz.x * (family == 4 ? 0.66f : 0.68f), sz.y * (family == 4 ? 0.30f : 0.28f));
-        dl->AddRect(a, b, kWire, family == 3 ? 2.0f : 8.0f, 0, 1.3f);
+    const float t = std::max(1.4f, r * 0.12f);
+    if (id == 12) {   /* triangle */
+        dl->AddTriangle(c + ImVec2(0, -r * 0.55f), c + ImVec2(r * 0.52f, r * 0.40f),
+                        c + ImVec2(-r * 0.52f, r * 0.40f), col, t);
+    } else if (id == 13) {
+        dl->AddCircle(c, r * 0.48f, col, 24, t);
+    } else if (id == 14) {
+        dl->AddLine(c + ImVec2(-r * 0.38f, -r * 0.38f), c + ImVec2(r * 0.38f, r * 0.38f), col, t);
+        dl->AddLine(c + ImVec2(r * 0.38f, -r * 0.38f), c + ImVec2(-r * 0.38f, r * 0.38f), col, t);
+    } else {
+        dl->AddRect(c - ImVec2(r * 0.40f, r * 0.40f), c + ImVec2(r * 0.40f, r * 0.40f), col, 1.0f, 0, t);
     }
 }
 
-void draw_ctrl(ImDrawList* dl, ImVec2 c, float r, int family, int id, bool hot)
+void draw_glow(ImDrawList* dl, ImVec2 c, float r, int id, float amount)
 {
-    const ImU32 col = hot ? kCrimson : kWire;
-    const float th = hot ? 2.4f : 1.3f;
+    if (amount <= 0.02f) return;
+    const int a = (int)(40 + 150 * amount);
+    const ImU32 fill = IM_COL32(222, 48, 62, a);
+    const ImU32 ring = IM_COL32(255, 220, 224, (int)(80 + 160 * amount));
     if (id == 8 || id == 9 || id == 10 || id == 11) {
-        dl->AddRect(c - ImVec2(r * 1.5f, r * 0.45f), c + ImVec2(r * 1.5f, r * 0.45f), col, r * 0.4f, 0, th);
+        dl->AddRectFilled(c - ImVec2(r * 1.7f, r * 0.55f), c + ImVec2(r * 1.7f, r * 0.55f), fill, r * 0.4f);
+        dl->AddRect(c - ImVec2(r * 1.7f, r * 0.55f), c + ImVec2(r * 1.7f, r * 0.55f), ring, r * 0.4f, 0, 1.6f);
         return;
     }
     if (id == 0 || id == 3) {
-        dl->AddRect(c - ImVec2(r * 0.9f, r * 0.38f), c + ImVec2(r * 0.9f, r * 0.38f), col, r * 0.3f, 0, th);
+        dl->AddRectFilled(c - ImVec2(r * 0.85f, r * 0.42f), c + ImVec2(r * 0.85f, r * 0.42f), fill, r * 0.3f);
+        dl->AddRect(c - ImVec2(r * 0.85f, r * 0.42f), c + ImVec2(r * 0.85f, r * 0.42f), ring, r * 0.3f, 0, 1.5f);
         return;
     }
-    if (id >= 4 && id <= 7) {
-        const ImVec2 d = id == 4 ? ImVec2(0, -r) : id == 6 ? ImVec2(0, r) : id == 7 ? ImVec2(-r, 0) : ImVec2(r, 0);
-        dl->AddLine(c, c + d, col, th + 0.6f);
-        dl->AddCircle(c + d, r * 0.28f, col, 12, th);
-        return;
+    dl->AddCircleFilled(c, r, fill, 28);
+    dl->AddCircle(c, r, ring, 28, 1.6f);
+}
+
+void draw_stick(ImDrawList* dl, ImVec2 c, float socket, float x, float y, bool click)
+{
+    const float len = std::sqrt(x * x + y * y);
+    if (len > 1.0f) {
+        x /= len;
+        y /= len;
     }
-    dl->AddCircle(c, r, col, 24, th);
-    if (id == 1 || id == 2) dl->AddCircle(c, r * 0.35f, col, 16, th);
-    if (id >= 12) {
-        const char* g = face_glyph(family, id);
-        const ImVec2 ts = ImGui::CalcTextSize(g);
-        dl->AddText(c - ts * 0.5f, col, g);
+    const float travel = socket * 0.42f;
+    const ImVec2 cap = c + ImVec2(x * travel, y * travel);
+    const float cr = socket * 0.46f;
+    if (click) {
+        dl->AddCircleFilled(c, socket * 0.92f, IM_COL32(222, 48, 62, 70), 28);
+        dl->AddCircle(c, socket * 0.92f, kCrimson, 28, 2.0f);
     }
+    dl->AddCircleFilled(cap, cr, click ? IM_COL32(222, 48, 62, 210) : IM_COL32(236, 236, 240, 200), 24);
+    dl->AddCircle(cap, cr, click ? IM_COL32(255, 230, 232, 255) : IM_COL32(255, 255, 255, 230), 24, 1.5f);
+    dl->AddCircle(cap, cr * 0.42f, IM_COL32(20, 20, 24, 160), 16, 1.2f);
 }
 
 void draw_controller(const Fonts& fonts, float s)
 {
     auto px = [s](float v) { return v * s; };
     ImGui::PushFont(fonts.regular, px(14));
-    const int live = cellPad_host_kind(0);
-    ImGui::Text("%s  %s", tr("Active controller"), family_name(live));
-    ImGui::Spacing();
-    for (int i = 1; i <= 5; i++) {
-        if (i > 1) ImGui::SameLine();
-        if (i == 1) take_focus(kController);
-        if (ImGui::RadioButton(dod3pad::names[i], g_family == i)) {
-            g_family = i;
-            g_capture = -1;
-        }
-        focus_ring();
+    const int chosen = prompt_family();
+    const int shown = chosen ? chosen : sdl_family();
+    if (shown != g_family) {
+        g_family = shown;
+        g_capture = -1;
     }
+    ImGui::Text("%s: %s    %s", tr("Gamepad"), family_name(g_family),
+                chosen ? tr("Chosen in settings") : tr("Auto-detected"));
     ImGui::Spacing();
+    if (g_capture < 0) take_focus(kController);
     ImGui::TextWrapped("%s", g_capture >= 0 ? tr("Press a controller button. Esc or Circle cancels.")
                                             : tr("Select a game button, then press its replacement. The two bindings swap."));
 
+    const LivePad live = live_pad();
     dod3pad::Map map = dod3pad::live(g_family);
     const float avail = ImGui::GetContentRegionAvail().x;
     const float col_w = std::min(px(230.0f), avail * 0.24f);
     const float mid_w = std::max(px(280.0f), avail - col_w * 2.0f);
-    const float dia_h = std::min(px(360.0f), mid_w * 0.72f);
+    const float dia_h = std::min(px(380.0f), mid_w * 0.78f);
     const ImVec2 area = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(avail, dia_h));
 
-    const ImVec2 pad_o(area.x + col_w, area.y);
-    const ImVec2 pad_sz(mid_w, dia_h);
+    int tw = 0, th = 0;
+    ImTextureData* tex = pad_texture(g_family, &tw, &th);
+    float dw = mid_w, dh = dia_h;
+    if (tw > 0 && th > 0) {
+        const float aspect = (float)tw / (float)th;
+        dw = mid_w;
+        dh = dw / aspect;
+        if (dh > dia_h) {
+            dh = dia_h;
+            dw = dh * aspect;
+        }
+    }
+    const ImVec2 pad_o(area.x + col_w + (mid_w - dw) * 0.5f, area.y + (dia_h - dh) * 0.5f);
+    const ImVec2 pad_sz(dw, dh);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    draw_body(dl, pad_o, pad_sz, g_family);
+    if (tex)
+        dl->AddImage(tex->GetTexRef(), pad_o, pad_o + pad_sz, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(236, 236, 240, 255));
 
     static const int kLeft[] = { 8, 10, 4, 6, 7, 5, 1, 0 };
     static const int kRight[] = { 9, 11, 12, 13, 14, 15, 2, 3 };
@@ -613,14 +747,18 @@ void draw_controller(const Fonts& fonts, float s)
             ImGui::SetCursorScreenPos(pos);
             ImGui::PushID(100 + id);
             const bool remapped = map.physical[id] != id;
-            if (remapped || g_capture == id) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.35f, 0.40f, 1));
+            const bool lit = remapped || g_capture == id || live.down[id];
+            if (lit) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.35f, 0.40f, 1));
+            if (live.down[id]) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.12f, 0.16f, 0.85f));
+            if (i == 0 && g_capture < 0) take_focus(kController);
             if (ImGui::Button(label, ImVec2(col_w - px(8), h))) {
                 g_capture = id;
                 g_capture_ready = false;
             }
-            if (remapped || g_capture == id) ImGui::PopStyleColor();
+            if (live.down[id]) ImGui::PopStyleColor();
+            if (lit) ImGui::PopStyleColor();
             focus_ring();
-            hot[id] = ImGui::IsItemHovered() || ImGui::IsItemFocused() || g_capture == id;
+            hot[id] = ImGui::IsItemHovered() || ImGui::IsItemFocused() || g_capture == id || live.down[id];
             const ImVec2 chip = ImGui::GetItemRectMin() + ImVec2(right ? 0 : ImGui::GetItemRectSize().x, ImGui::GetItemRectSize().y * 0.5f);
             const Pt a = ctrl_anchor(g_family, id);
             const ImVec2 at = pad_o + ImVec2(a.x * pad_sz.x, a.y * pad_sz.y);
@@ -631,10 +769,26 @@ void draw_controller(const Fonts& fonts, float s)
     };
     chips(kLeft, 8, area.x, false);
     chips(kRight, 8, area.x + col_w + mid_w + px(8), true);
-    const float r = std::min(pad_sz.x, pad_sz.y) * 0.045f;
+
+    const float face_r = pad_sz.x * 0.028f;
     for (int id = 0; id < 16; id++) {
+        if (id == 1 || id == 2) continue;
         const Pt a = ctrl_anchor(g_family, id);
-        draw_ctrl(dl, pad_o + ImVec2(a.x * pad_sz.x, a.y * pad_sz.y), r, g_family, id, hot[id]);
+        const ImVec2 at = pad_o + ImVec2(a.x * pad_sz.x, a.y * pad_sz.y);
+        float amount = hot[id] ? 1.0f : 0.0f;
+        if (id == 8) amount = std::max(amount, live.trig[0]);
+        if (id == 9) amount = std::max(amount, live.trig[1]);
+        const float r = (id >= 12) ? face_r * 1.15f : face_r;
+        draw_glow(dl, at, r, id, amount);
+        if (id >= 12)
+            draw_face_mark(dl, at, face_r * 1.05f, g_family, id, hot[id] ? kCrimson : IM_COL32(236, 236, 240, 240));
+    }
+    const float socket = pad_sz.x * kStickR[g_family];
+    for (int id = 1; id <= 2; id++) {
+        const Pt a = ctrl_anchor(g_family, id);
+        const ImVec2 at = pad_o + ImVec2(a.x * pad_sz.x, a.y * pad_sz.y);
+        if (hot[id] && !live.down[id]) draw_glow(dl, at, socket * 0.7f, id, 0.7f);
+        draw_stick(dl, at, socket, id == 1 ? live.lx : live.rx, id == 1 ? live.ly : live.ry, live.down[id]);
     }
 
     ImGui::Spacing();
@@ -643,10 +797,12 @@ void draw_controller(const Fonts& fonts, float s)
         ImGui::PushID(200 + i);
         char label[64];
         snprintf(label, sizeof label, "%s: %s", dod3pad::buttons[i], dod3pad::label(g_family, map.physical[i]));
+        if (live.down[i]) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.12f, 0.16f, 0.85f));
         if (ImGui::Button(label, ImVec2(px(280), 0))) {
             g_capture = i;
             g_capture_ready = false;
         }
+        if (live.down[i]) ImGui::PopStyleColor();
         focus_ring();
         if ((i % 2) == 0) ImGui::SameLine();
         ImGui::PopID();

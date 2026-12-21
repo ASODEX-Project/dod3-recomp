@@ -290,15 +290,41 @@ void release_device()
     }
 }
 
+/* The frame-latency object and the fence stall the UI thread when the
+ * launcher is unfocused, covered or minimised: DXGI may not signal them
+ * until the window presents again. Wait in short slices and keep pumping
+ * messages so Windows does not mark the window Not Responding. */
+void pump_ui_messages()
+{
+    MSG m;
+    while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
+        if (m.message == WM_QUIT) {
+            PostQuitMessage((int)m.wParam);
+            g_closed = true;
+            break;
+        }
+        TranslateMessage(&m);
+        DispatchMessageW(&m);
+    }
+}
+
 FrameContext* next_frame()
 {
     FrameContext* f = &g_frame[g_frame_index % kFrames];
     if (g_fence->GetCompletedValue() < f->fence) {
         g_fence->SetEventOnCompletion(f->fence, g_fence_event);
         HANDLE h[] = { g_swap_wait, g_fence_event };
-        WaitForMultipleObjects(2, h, TRUE, INFINITE);
+        for (;;) {
+            const DWORD r = MsgWaitForMultipleObjects(2, h, TRUE, 16, QS_ALLINPUT);
+            if (r == WAIT_OBJECT_0 || r == WAIT_FAILED || g_closed) break;
+            pump_ui_messages();
+        }
     } else {
-        WaitForSingleObject(g_swap_wait, INFINITE);
+        for (;;) {
+            const DWORD r = MsgWaitForMultipleObjects(1, &g_swap_wait, FALSE, 16, QS_ALLINPUT);
+            if (r == WAIT_OBJECT_0 || r == WAIT_FAILED || g_closed) break;
+            pump_ui_messages();
+        }
     }
     return f;
 }
