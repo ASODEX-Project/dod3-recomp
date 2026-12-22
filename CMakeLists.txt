@@ -1119,6 +1119,12 @@ set(_pad_top
     ps3 DS3/pad_ps3_top.png
     xbox Xbox/pad_xbox_top.png
     switch Nintendo/pad_switch_top.png)
+set(_pad_face
+    ps5 Dualsense/pad_ps5_Triangle_Square_Circle_Cross.png
+    ps4 DS4/pad_ps4_Triangle_Square_Circle_Cross.png
+    ps3 DS3/pad_ps3_Triangle_Square_Circle_Cross.png
+    xbox Xbox/pad_xbox_Y_X_A_B.png
+    switch Nintendo/pad_switch_X_Y_B_A.png)
 macro(_dod3_embed_pads _list _suffix)
     set(_i 0)
     list(LENGTH ${_list} _n)
@@ -1136,6 +1142,7 @@ macro(_dod3_embed_pads _list _suffix)
 endmacro()
 _dod3_embed_pads(_pad_front "")
 _dod3_embed_pads(_pad_top "_top")
+_dod3_embed_pads(_pad_face "_face")
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/gen/pad_sprites.h" CONTENT "${_pad_h}" @ONLY)
 
 # app.rc carries the icon and the version block, and needs a resource

@@ -380,6 +380,27 @@ const char* family_name(int kind)
     }
 }
 
+/* The header names the pad that is plugged in. cellPad_host_kind() reports
+ * the keyboard while that was the last device touched, even with a pad still
+ * connected and reporting a battery. */
+int connected_family()
+{
+    SDL_Gamepad* g = pad0();
+    if (!g) return 0;
+    switch (SDL_GetGamepadType(g)) {
+    case SDL_GAMEPAD_TYPE_PS5: return 4;
+    case SDL_GAMEPAD_TYPE_PS4: return 3;
+    case SDL_GAMEPAD_TYPE_PS3: return 2;
+    case SDL_GAMEPAD_TYPE_XBOX360:
+    case SDL_GAMEPAD_TYPE_XBOXONE: return 1;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return 5;
+    default: return 6;
+    }
+}
+
 const char* battery_text(char* buf, size_t n)
 {
     SDL_Gamepad* g = pad0();
@@ -645,7 +666,7 @@ void draw_status(const Fonts& fonts, float s, int api)
     snprintf(clock, sizeof clock, "%02d:%02d:%02d", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
     ImGui::Text("%s  %s", tr("Local time"), clock);
 
-    const int kind = cellPad_host_kind(0);
+    const int kind = connected_family();
     char bat[64];
     ImGui::Text("%s  %s", tr("Controller"), family_name(kind));
     battery_text(bat, sizeof bat);
@@ -823,10 +844,22 @@ ImTextureData* pad_texture(int family, int* w, int* h)
 }
 
 PadTex g_pad_top[6];
+PadTex g_pad_face[6];
 PadTex g_front_mask[6][16];
 PadTex g_top_mask[6][4];
 PadTex g_touch_mask[6];
 bool g_masks_ready[6] = {};
+float g_top_uv[6][4] = {};    /* u0, v0, u1, v1 of the visible top-view art */
+float g_face_uv[6][4] = {};
+/* Outer box of the four face-button circles on each front sprite. */
+const float kFaceBox[6][4] = {
+    {},
+    { 0.6575f, 0.1558f, 0.8612f, 0.4529f },
+    { 0.6775f, 0.1778f, 0.8950f, 0.5086f },
+    { 0.6887f, 0.1197f, 0.9225f, 0.4768f },
+    { 0.6850f, 0.1283f, 0.9237f, 0.4628f },
+    { 0.6462f, 0.1608f, 0.8738f, 0.4755f },
+};
 
 const unsigned char* pad_top_png(int family, size_t* n)
 {
@@ -838,6 +871,45 @@ const unsigned char* pad_top_png(int family, size_t* n)
     case 5: *n = sizeof kPadPng_switch_top; return kPadPng_switch_top;
     default: *n = 0; return nullptr;
     }
+}
+
+const unsigned char* pad_face_png(int family, size_t* n)
+{
+    switch (family) {
+    case 1: *n = sizeof kPadPng_xbox_face; return kPadPng_xbox_face;
+    case 2: *n = sizeof kPadPng_ps3_face; return kPadPng_ps3_face;
+    case 3: *n = sizeof kPadPng_ps4_face; return kPadPng_ps4_face;
+    case 4: *n = sizeof kPadPng_ps5_face; return kPadPng_ps5_face;
+    case 5: *n = sizeof kPadPng_switch_face; return kPadPng_switch_face;
+    default: *n = 0; return nullptr;
+    }
+}
+
+void content_uv(const std::vector<uint8_t>& rgba, int w, int h, float* uv)
+{
+    int x0 = w, y0 = h, x1 = 0, y1 = 0;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            const size_t i = ((size_t)y * w + x) * 4;
+            if (rgba[i + 3] <= 20) continue;
+            if (rgba[i] <= 20 && rgba[i + 1] <= 20 && rgba[i + 2] <= 20) continue;
+            if (x < x0) x0 = x;
+            if (y < y0) y0 = y;
+            if (x > x1) x1 = x;
+            if (y > y1) y1 = y;
+        }
+    }
+    if (x1 < x0) {
+        uv[0] = 0;
+        uv[1] = 0;
+        uv[2] = 1;
+        uv[3] = 1;
+        return;
+    }
+    uv[0] = (float)x0 / (float)w;
+    uv[1] = (float)y0 / (float)h;
+    uv[2] = (float)(x1 + 1) / (float)w;
+    uv[3] = (float)(y1 + 1) / (float)h;
 }
 
 bool pad_wall(const std::vector<uint8_t>& src, int i)
@@ -984,8 +1056,21 @@ void ensure_pad_masks(int family)
         g_pad_top[family].h = th;
         g_pad_top[family].tex = art_texture(trgba, tw, th);
         g_pad_top[family].tried = true;
+        content_uv(trgba, tw, th, g_top_uv[family]);
         for (int i = 0; i < 4; i++)
             make_button_mask(trgba, tw, th, kTopSeed[family][i][0], kTopSeed[family][i][1], g_top_mask[family][i]);
+    }
+    size_t fn = 0;
+    const unsigned char* face = pad_face_png(family, &fn);
+    std::vector<uint8_t> ffile, frgba;
+    int fw2 = 0, fh2 = 0;
+    if (face && fn) ffile.assign(face, face + fn);
+    if (!ffile.empty() && dod3setup::png_rgba(ffile, &frgba, &fw2, &fh2) && fw2 > 0) {
+        g_pad_face[family].w = fw2;
+        g_pad_face[family].h = fh2;
+        g_pad_face[family].tex = art_texture(frgba, fw2, fh2);
+        g_pad_face[family].tried = true;
+        content_uv(frgba, fw2, fh2, g_face_uv[family]);
     }
 }
 
@@ -994,6 +1079,12 @@ void draw_mask(ImDrawList* dl, const PadTex& mask, ImVec2 a, ImVec2 b, float amo
     if (amount <= 0.02f || !mask.tex) return;
     dl->AddImage(mask.tex->GetTexRef(), a, b, ImVec2(0, 0), ImVec2(1, 1),
                  IM_COL32(222, 48, 62, (int)(70 + 150 * amount)));
+}
+
+void draw_mask_uv(ImDrawList* dl, const PadTex& mask, ImVec2 a, ImVec2 b, ImVec2 uv0, ImVec2 uv1, float amount)
+{
+    if (amount <= 0.02f || !mask.tex) return;
+    dl->AddImage(mask.tex->GetTexRef(), a, b, uv0, uv1, IM_COL32(222, 48, 62, (int)(70 + 150 * amount)));
 }
 
 /* The launcher's button-prompt style, when the player picked one. Keyboard
@@ -1223,25 +1314,28 @@ void draw_controller(const Fonts& fonts, float s)
 
     ensure_pad_masks(g_family);
     {
+        const float* tuv = g_top_uv[g_family];
+        const float cu = std::max(0.01f, tuv[2] - tuv[0]);
+        const float cv = std::max(0.01f, tuv[3] - tuv[1]);
         float twid = img_size.x * 0.62f, thgt = shoulder_h;
         if (g_pad_top[g_family].w > 0 && g_pad_top[g_family].h > 0) {
-            thgt = twid * (float)g_pad_top[g_family].h / (float)g_pad_top[g_family].w;
+            thgt = twid * (cv * (float)g_pad_top[g_family].h) / (cu * (float)g_pad_top[g_family].w);
             if (thgt > shoulder_h) {
                 thgt = shoulder_h;
-                twid = thgt * (float)g_pad_top[g_family].w / (float)g_pad_top[g_family].h;
+                twid = thgt * (cu * (float)g_pad_top[g_family].w) / (cv * (float)g_pad_top[g_family].h);
             }
         }
         const ImVec2 top0(img_min.x + (img_size.x - twid) * 0.5f, shoulder_o.y + (shoulder_h - thgt) * 0.5f);
         const ImVec2 top1 = top0 + ImVec2(twid, thgt);
+        const ImVec2 uv0(tuv[0], tuv[1]), uv1(tuv[2], tuv[3]);
         if (g_pad_top[g_family].tex)
-            dl->AddImage(g_pad_top[g_family].tex->GetTexRef(), top0, top1, ImVec2(0, 0), ImVec2(1, 1),
-                         IM_COL32(236, 236, 240, 255));
+            dl->AddImage(g_pad_top[g_family].tex->GetTexRef(), top0, top1, uv0, uv1, IM_COL32(236, 236, 240, 255));
         const int ids[4] = { 8, 10, 9, 11 };   /* L2, L1, R2, R1 */
         for (int i = 0; i < 4; i++) {
             float amount = hot[ids[i]] ? 1.0f : 0.0f;
             if (ids[i] == 8) amount = std::max(amount, live.trig[0]);
             if (ids[i] == 9) amount = std::max(amount, live.trig[1]);
-            draw_mask(dl, g_top_mask[g_family][i], top0, top1, amount);
+            draw_mask_uv(dl, g_top_mask[g_family][i], top0, top1, uv0, uv1, amount);
         }
     }
 
@@ -1253,6 +1347,14 @@ void draw_controller(const Fonts& fonts, float s)
         SDL_Gamepad* gp = pad0();
         if (gp && SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_TOUCHPAD))
             draw_mask(dl, g_touch_mask[g_family], img_min, img_min + img_size, 1.0f);
+    }
+    if (g_pad_face[g_family].tex) {
+        const float* box = kFaceBox[g_family];
+        const float* fuv = g_face_uv[g_family];
+        const ImVec2 a(img_min.x + box[0] * img_size.x, img_min.y + box[1] * img_size.y);
+        const ImVec2 b(img_min.x + box[2] * img_size.x, img_min.y + box[3] * img_size.y);
+        dl->AddImage(g_pad_face[g_family].tex->GetTexRef(), a, b, ImVec2(fuv[0], fuv[1]), ImVec2(fuv[2], fuv[3]),
+                     IM_COL32(236, 236, 240, 255));
     }
     const float socket = img_size.x * kStickR[g_family];
     const float cap_r = img_size.x * kStickCap[g_family];
@@ -1696,7 +1798,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     char clock[16], bat[64];
     snprintf(clock, sizeof clock, "%02d:%02d:%02d", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
     battery_text(bat, sizeof bat);
-    const int kind = cellPad_host_kind(0);
+    const int kind = connected_family();
 
     ImGui::PushFont(fonts.display, px(28));
     ImGui::TextUnformatted(trc("overlay", "Home"));
