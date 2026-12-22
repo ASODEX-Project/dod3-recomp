@@ -2100,6 +2100,18 @@ msgid "Branch D's final song presses every note for you, on its time."
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "PS / Home / Esc: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "PS + □ / Esc: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "PS + Square / Esc: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Other"
 msgstr ""
 
@@ -2137,6 +2149,38 @@ msgstr ""
 
 #: src/ui/home_overlay.cpp
 msgid "Unknown"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Left / Right: choose | X: confirm | O: cancel"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: remap | Triangle + Up: finish | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Test the buttons | Triangle + Up: edit | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press Circle again to leave the Gamepad category"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press Circle again to return to the tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "L1 / R1: tabs | X: enter | O: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: remap | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: select | O x2: tabs"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
@@ -2180,15 +2224,7 @@ msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on m
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "Active controller"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
 msgid "Gamepad"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "Auto-detected"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
@@ -2196,7 +2232,15 @@ msgid "Chosen in settings"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "Press a controller button. Esc or Circle cancels."
+msgid "Auto-detected"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Done editing"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Edit bindings"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
@@ -2208,7 +2252,23 @@ msgid "Select a game button, then press its replacement. The two bindings swap."
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "Bindings"
+msgid "Press buttons on the controller to test them."
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Ow! That hurts!"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "purrr"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Touchpad"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Empty"
 msgstr ""
 
 #: src/ui/home_overlay.cpp src/ui/launcher.cpp
@@ -2254,14 +2314,6 @@ msgid "Home"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "PS / Home / Circle: close"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "PS / Home / Esc: close"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
 msgid "Status"
 msgstr ""
 
@@ -2274,87 +2326,19 @@ msgid "Quick Actions"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "L1 / R1, Q / E: switch tabs"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "L1 / R1: tabs | X: enter | O: close"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "X: select | O x2: tabs"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "Up / Down: section | X: enter | O: tabs"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "X: remap | O x2: sections"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "X: remap | O x2: exit"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "Press Circle again to leave the Gamepad category"
+msgid "Apply changes?"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
 msgid "Exit Gamepad category?"
 msgstr ""
 
-#: src/ui/home_overlay.cpp
-msgid "Left / Right: choose | X: confirm | O: cancel"
+#: src/ui/home_overlay.cpp src/ui/overlay.cpp
+msgid "Yes"
 msgstr ""
 
-#: src/ui/home_overlay.cpp
-msgid "Edit bindings"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "Done editing"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "Press buttons on the controller to test them."
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "Apply changes?"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "Test the buttons | Triangle + Up: edit | O x2: exit"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "X: remap | Triangle + Up: finish | O x2: exit"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "Touchpad"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "Empty"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "Ow! That hurts!"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "purrr"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "Press Circle again to return to the tabs"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "Press Circle again to return to the sections"
+#: src/ui/home_overlay.cpp src/ui/overlay.cpp
+msgid "No"
 msgstr ""
 
 #: src/ui/launcher.cpp
@@ -2435,6 +2419,30 @@ msgstr ""
 
 #: src/ui/launcher.cpp
 msgid "Ask GitHub for a newer release when this opens; Update, at the bottom, installs it."
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "Overlay"
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "How the Home overlay opens. Auto uses PS + □ while Steam is running, and the PS button otherwise."
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "How the Home overlay opens. Auto uses PS + Square while Steam is running, and the PS button otherwise."
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "Disabled"
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "PS + □"
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "PS + Square"
 msgstr ""
 
 #: src/ui/launcher.cpp
@@ -3309,14 +3317,6 @@ msgstr[1] ""
 
 #: src/ui/overlay.cpp
 msgid "Answered for you: {1}"
-msgstr ""
-
-#: src/ui/overlay.cpp
-msgid "No"
-msgstr ""
-
-#: src/ui/overlay.cpp
-msgid "Yes"
 msgstr ""
 
 #: src/ui/overlay.cpp

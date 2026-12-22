@@ -207,6 +207,20 @@ void extra_rows(std::vector<Dod3RowSpec>& rows)
               .desc = TR_NOOP("Ask GitHub for a newer release when this opens; Update, at the bottom, installs it."),
               .choices = { { nullptr, TR_NOOP("On") }, { "0", TR_NOOP("Off") } } });
 #endif
+    {
+        const bool square = ImGui::GetFont() && ImGui::GetFont()->IsGlyphInFont((ImWchar)0x25A1);
+        rows.push_back({ .key = "DOD3_OVERLAY",
+                         .label = TR_NOOP("Overlay"),
+                         .desc = square
+                             ? TR_NOOP("How the Home overlay opens. Auto uses PS + □ while Steam is running, and the PS button otherwise.")
+                             : TR_NOOP("How the Home overlay opens. Auto uses PS + Square while Steam is running, and the PS button otherwise."),
+                         .choices = { { "0", TR_NOOP("Disabled") },
+                                      { "ps", "PS" },
+                                      { "combo", square ? TR_NOOP("PS + □") : TR_NOOP("PS + Square") },
+                                      { nullptr, TR_NOOP("Auto") } },
+                         .def = 3,
+                         .live = true });
+    }
     /* the Experimental tab: Mali / mobile Vulkan & upscaler compatibility toggles */
     rows.push_back(
         { .key = "DOD3_LOW_RAM",
@@ -361,7 +375,7 @@ const struct {
     { "DOD3_CAMERA_SPEED", kControls }, { "DOD3_LANGUAGE", kSystem }, { "DOD3_UI_LANGUAGE", kSystem },
     { "DOD3_SKIP_INTRO", kSystem }, { "DOD3_UNFOCUSED", kSystem },
     { "DOD3_TROPHY_POPUPS", kSystem }, { "DOD3_LAUNCHER", kSystem },
-    { "DOD3_UPDATE_CHECK", kSystem },
+    { "DOD3_UPDATE_CHECK", kSystem }, { "DOD3_OVERLAY", kSystem },
     { "DOD3_CHEAT_HEALTH", kCheats }, { "DOD3_CHEAT_INTONER", kCheats }, { "DOD3_CHEAT_ITEMS", kCheats },
     { "DOD3_CHEAT_TIME", kCheats }, { "DOD3_SONG_PROMPTS", kCheats }, { "DOD3_SONG_AUTOPLAY", kCheats },
     { "DOD3_LOW_RAM", kExperimental }, { "RSX_LOW_VRAM", kExperimental }, { "RSX_SNAP_INCR", kExperimental },

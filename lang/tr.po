@@ -2100,6 +2100,18 @@ msgid "Branch D's final song presses every note for you, on its time."
 msgstr "D Branşı son şarkısında her ritim için gereken düğmeye otomatik basar."
 
 #: src/ui/home_overlay.cpp
+msgid "PS / Home / Esc: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "PS + □ / Esc: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "PS + Square / Esc: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Other"
 msgstr "Diğer"
 
@@ -2138,6 +2150,38 @@ msgstr "Pil bilinmiyor"
 #: src/ui/home_overlay.cpp
 msgid "Unknown"
 msgstr "Bilinmiyor"
+
+#: src/ui/home_overlay.cpp
+msgid "Left / Right: choose | X: confirm | O: cancel"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: remap | Triangle + Up: finish | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Test the buttons | Triangle + Up: edit | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press Circle again to leave the Gamepad category"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press Circle again to return to the tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "L1 / R1: tabs | X: enter | O: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: remap | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: select | O x2: tabs"
+msgstr ""
 
 #: src/ui/home_overlay.cpp
 msgid "Local time"
@@ -2180,20 +2224,52 @@ msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on m
 msgstr "Hemen uygulanır ve dod3.ini dosyasına kaydedilir. Herhangi bir hileyi açmak bu oturumu Casual yapar."
 
 #: src/ui/home_overlay.cpp
-msgid "Active controller"
-msgstr "Etkin denetleyici"
+msgid "Gamepad"
+msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "Press a controller button. Esc or Circle cancels."
-msgstr "Bir denetleyici düğmesine basın. Esc veya Circle iptal eder."
+msgid "Chosen in settings"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Auto-detected"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Done editing"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Edit bindings"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press a controller button. Esc cancels."
+msgstr ""
 
 #: src/ui/home_overlay.cpp src/ui/launcher.cpp
 msgid "Select a game button, then press its replacement. The two bindings swap."
 msgstr "Bir oyun düğmesi seçin ve yerine kullanacağınız düğmeye basın. İki düğmenin işlevleri yer değiştirir."
 
 #: src/ui/home_overlay.cpp
-msgid "Bindings"
-msgstr "Atamalar"
+msgid "Press buttons on the controller to test them."
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Ow! That hurts!"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "purrr"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Touchpad"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Empty"
+msgstr ""
 
 #: src/ui/home_overlay.cpp src/ui/launcher.cpp
 msgid "Reset Controller"
@@ -2238,10 +2314,6 @@ msgid "Home"
 msgstr "Ana menü"
 
 #: src/ui/home_overlay.cpp
-msgid "PS / Home / Circle: close"
-msgstr "PS / Home / Circle: kapat"
-
-#: src/ui/home_overlay.cpp
 msgid "Status"
 msgstr "Durum"
 
@@ -2254,8 +2326,20 @@ msgid "Quick Actions"
 msgstr "Hızlı işlemler"
 
 #: src/ui/home_overlay.cpp
-msgid "L1 / R1, Q / E: switch tabs"
-msgstr "L1 / R1, Q / E: sekmeleri değiştir"
+msgid "Apply changes?"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Exit Gamepad category?"
+msgstr ""
+
+#: src/ui/home_overlay.cpp src/ui/overlay.cpp
+msgid "Yes"
+msgstr "Evet"
+
+#: src/ui/home_overlay.cpp src/ui/overlay.cpp
+msgid "No"
+msgstr "Hayır"
 
 #: src/ui/launcher.cpp
 msgid "Display"
@@ -2336,6 +2420,30 @@ msgstr "Güncellemeleri Denetle"
 #: src/ui/launcher.cpp
 msgid "Ask GitHub for a newer release when this opens; Update, at the bottom, installs it."
 msgstr "Başlatıcı açıldığında GitHub'da yeni bir sürüm olup olmadığını denetler. Altta çıkan Güncelle düğmesi yeni sürümü kurar."
+
+#: src/ui/launcher.cpp
+msgid "Overlay"
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "How the Home overlay opens. Auto uses PS + □ while Steam is running, and the PS button otherwise."
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "How the Home overlay opens. Auto uses PS + Square while Steam is running, and the PS button otherwise."
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "Disabled"
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "PS + □"
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "PS + Square"
+msgstr ""
 
 #: src/ui/launcher.cpp
 msgid "6 GB / Low RAM Mode"
@@ -3210,14 +3318,6 @@ msgstr[1] "{1} dosya denetleniyor"
 #: src/ui/overlay.cpp
 msgid "Answered for you: {1}"
 msgstr "Sizin yerinize verilen yanıt: {1}"
-
-#: src/ui/overlay.cpp
-msgid "No"
-msgstr "Hayır"
-
-#: src/ui/overlay.cpp
-msgid "Yes"
-msgstr "Evet"
 
 #: src/ui/overlay.cpp
 msgid "OK"
@@ -5253,3 +5353,13 @@ msgstr "Uyarlama ve kurulu oyununuz, PlayStation 5 için tek bir klasörde."
 #~ msgstr "Denetleyici düğmesi"
 #~ msgid "L1 / R1: switch tabs"
 #~ msgstr "L1 / R1: sekmeleri değiştir"
+#~ msgid "Active controller"
+#~ msgstr "Etkin denetleyici"
+#~ msgid "Press a controller button. Esc or Circle cancels."
+#~ msgstr "Bir denetleyici düğmesine basın. Esc veya Circle iptal eder."
+#~ msgid "Bindings"
+#~ msgstr "Atamalar"
+#~ msgid "PS / Home / Circle: close"
+#~ msgstr "PS / Home / Circle: kapat"
+#~ msgid "L1 / R1, Q / E: switch tabs"
+#~ msgstr "L1 / R1, Q / E: sekmeleri değiştir"

@@ -1,6 +1,6 @@
 /* The in-game Home overlay (src/ui/home_overlay.cpp): an RPCS3-style panel
- * over the present-time ImGui layer. PS / Guide or the Home key opens and
- * closes it; the game is paused while it is open. */
+ * over the present-time ImGui layer. PS / Guide, PS + Square, or the Home
+ * key opens and closes it; the game is paused while it is open. */
 #pragma once
 
 #include "ui/overlay_vulkan.h"   /* DOD3_OVERLAY_VK */

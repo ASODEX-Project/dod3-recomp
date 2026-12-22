@@ -11,10 +11,14 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <tlhelp32.h>
 #elif defined(__APPLE__)
 #include "rsx_metal_backend.h"
 #else
 extern "C" int rsx_vulkan_engine_cursor(float* x, float* y, unsigned* buttons);
+#endif
+#if defined(__linux__)
+#include <dirent.h>
 #endif
 
 #include "app_version.h"
@@ -47,6 +51,9 @@ extern "C" int rsx_vulkan_engine_cursor(float* x, float* y, unsigned* buttons);
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#if defined(__linux__)
+#include <strings.h>
+#endif
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -73,6 +80,7 @@ enum NavLevel { kNavTabs, kNavCategory, kNavGamepadSection, kNavGamepadActive };
 
 std::atomic<bool> g_open{ false };
 bool g_guide_prev = false;
+bool g_combo_prev = false;
 bool g_home_prev = false;
 bool g_esc_prev = false;
 bool g_circle_prev = false;
@@ -149,6 +157,102 @@ bool guide_held()
 {
     SDL_Gamepad* g = pad0();
     return g && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_GUIDE);
+}
+
+bool west_held()
+{
+    SDL_Gamepad* g = pad0();
+    return g && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_WEST);
+}
+
+bool steam_process_running()
+{
+#ifdef _WIN32
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32W pe {};
+    pe.dwSize = sizeof pe;
+    bool found = false;
+    if (Process32FirstW(snap, &pe)) {
+        do {
+            if (_wcsicmp(pe.szExeFile, L"steam.exe") == 0) {
+                found = true;
+                break;
+            }
+        } while (Process32NextW(snap, &pe));
+    }
+    CloseHandle(snap);
+    return found;
+#elif defined(__linux__)
+    DIR* proc = opendir("/proc");
+    if (!proc) return false;
+    bool found = false;
+    while (dirent* ent = readdir(proc)) {
+        if (ent->d_name[0] < '0' || ent->d_name[0] > '9') continue;
+        char path[64];
+        snprintf(path, sizeof path, "/proc/%s/comm", ent->d_name);
+        FILE* f = fopen(path, "r");
+        if (!f) continue;
+        char comm[32] = {};
+        if (fgets(comm, sizeof comm, f)) {
+            size_t n = strlen(comm);
+            while (n && (comm[n - 1] == '\n' || comm[n - 1] == '\r')) comm[--n] = 0;
+            if (!strcasecmp(comm, "steam") || !strcasecmp(comm, "steam.exe")) found = true;
+        }
+        fclose(f);
+        if (found) break;
+    }
+    closedir(proc);
+    return found;
+#else
+    return false;
+#endif
+}
+
+bool steam_running()
+{
+    static uint64_t checked_us = 0;
+    static bool cached = false;
+    static bool ready = false;
+    const uint64_t now = dod3_now_us();
+    if (!ready || now - checked_us >= 2500000) {
+        cached = steam_process_running();
+        checked_us = now;
+        ready = true;
+    }
+    return cached;
+}
+
+enum OverlayMode { kOverlayOff, kOverlayPs, kOverlayCombo, kOverlayAuto };
+
+OverlayMode overlay_mode()
+{
+    const char* e = getenv("DOD3_OVERLAY");
+    if (!e || !*e || !strcmp(e, "auto")) return kOverlayAuto;
+    if (!strcmp(e, "0") || !strcmp(e, "off") || !strcmp(e, "disabled")) return kOverlayOff;
+    if (!strcmp(e, "ps")) return kOverlayPs;
+    if (!strcmp(e, "combo") || !strcmp(e, "square")) return kOverlayCombo;
+    return kOverlayAuto;
+}
+
+bool overlay_combo_active()
+{
+    const OverlayMode mode = overlay_mode();
+    if (mode == kOverlayCombo) return true;
+    if (mode == kOverlayAuto) return steam_running();
+    return false;
+}
+
+bool overlay_square_glyph()
+{
+    ImFont* font = ImGui::GetFont();
+    return font && font->IsGlyphInFont((ImWchar)0x25A1);
+}
+
+const char* overlay_close_hint()
+{
+    if (!overlay_combo_active()) return tr("PS / Home / Esc: close");
+    return overlay_square_glyph() ? tr("PS + □ / Esc: close") : tr("PS + Square / Esc: close");
 }
 
 bool key_named(const char* name)
@@ -1386,13 +1490,24 @@ float dod3_home_overlay_list_scroll()
 void dod3_home_overlay_poll()
 {
     const bool guide = guide_held();
+    const bool west = west_held();
+    const bool combo = guide && west;
     const bool home = key_named("Home");
     const bool focused = dod3_kbm_window_focused();
-    if (focused) {
-        if (guide && !g_guide_prev) toggle();
+    const OverlayMode mode = overlay_mode();
+    const bool use_combo = overlay_combo_active();
+    if (mode == kOverlayOff) {
+        if (g_open.load()) set_open(false);
+    } else if (focused) {
+        if (use_combo) {
+            if (combo && !g_combo_prev) toggle();
+        } else if (guide && !g_guide_prev) {
+            toggle();
+        }
         if (home && !g_home_prev) toggle();
     }
     g_guide_prev = guide;
+    g_combo_prev = combo;
     g_home_prev = home;
 
     if (!g_open.load()) {
@@ -1634,8 +1749,9 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     ImGui::PushFont(fonts.regular, px(14));
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + px(4));
     ImGui::TextColored(ImVec4(0.72f, 0.70f, 0.74f, 1), "   %s  %s", family_name(kind), bat);
-    ImGui::SameLine(ImGui::GetWindowWidth() - px(36) - ImGui::CalcTextSize(tr("PS / Home / Esc: close")).x);
-    ImGui::TextColored(ImVec4(0.62f, 0.60f, 0.66f, 1), "%s", tr("PS / Home / Esc: close"));
+    const char* close_hint = overlay_close_hint();
+    ImGui::SameLine(ImGui::GetWindowWidth() - px(36) - ImGui::CalcTextSize(close_hint).x);
+    ImGui::TextColored(ImVec4(0.62f, 0.60f, 0.66f, 1), "%s", close_hint);
     ImGui::PopFont();
 
     ImGui::PushFont(fonts.semibold, px(15));
