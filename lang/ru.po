@@ -2118,12 +2118,12 @@ msgid "PS / Home / Esc: close"
 msgstr "PS / Home / Esc: закрыть"
 
 #: src/ui/home_overlay.cpp
-msgid "PS + □ / Esc: close"
-msgstr "PS + □ / Esc: закрыть"
+msgid "PS + × / Esc: close"
+msgstr "PS + × / Esc: закрыть"
 
 #: src/ui/home_overlay.cpp
-msgid "PS + Square / Esc: close"
-msgstr "PS + Square / Esc: закрыть"
+msgid "PS + X / Esc: close"
+msgstr "PS + X / Esc: закрыть"
 
 #: src/ui/home_overlay.cpp
 msgid "Other"
@@ -2440,24 +2440,24 @@ msgid "Overlay"
 msgstr "Оверлей"
 
 #: src/ui/launcher.cpp
-msgid "How the Home overlay opens. Auto uses PS + □ while Steam is running, and the PS button otherwise."
-msgstr "Как открывается оверлей Home. Авто использует PS + □, пока запущен Steam, и кнопку PS в остальных случаях."
+msgid "How the Home overlay opens. Auto uses PS + × while Steam is running, and the PS button otherwise."
+msgstr "Как открывается оверлей Home. Авто использует PS + ×, пока запущен Steam, и кнопку PS в остальных случаях."
 
 #: src/ui/launcher.cpp
-msgid "How the Home overlay opens. Auto uses PS + Square while Steam is running, and the PS button otherwise."
-msgstr "Как открывается оверлей Home. Авто использует PS + Square, пока запущен Steam, и кнопку PS в остальных случаях."
+msgid "How the Home overlay opens. Auto uses PS + X while Steam is running, and the PS button otherwise."
+msgstr "Как открывается оверлей Home. Авто использует PS + X, пока запущен Steam, и кнопку PS в остальных случаях."
 
 #: src/ui/launcher.cpp
 msgid "Disabled"
 msgstr "Отключён"
 
 #: src/ui/launcher.cpp
-msgid "PS + □"
-msgstr "PS + □"
+msgid "PS + ×"
+msgstr "PS + ×"
 
 #: src/ui/launcher.cpp
-msgid "PS + Square"
-msgstr "PS + Square"
+msgid "PS + X"
+msgstr "PS + X"
 
 #: src/ui/launcher.cpp
 msgid "6 GB / Low RAM Mode"
@@ -5489,3 +5489,15 @@ msgstr "Порт и установленная игра одной папкой 
 #~ msgstr "X: переназначить | O x2: к областям"
 #~ msgid "Press Circle again to return to the sections"
 #~ msgstr "Нажмите Circle ещё раз, чтобы вернуться к областям"
+#~ msgid "PS + □ / Esc: close"
+#~ msgstr "PS + □ / Esc: закрыть"
+#~ msgid "PS + Square / Esc: close"
+#~ msgstr "PS + Square / Esc: закрыть"
+#~ msgid "How the Home overlay opens. Auto uses PS + □ while Steam is running, and the PS button otherwise."
+#~ msgstr "Как открывается оверлей Home. Авто использует PS + □, пока запущен Steam, и кнопку PS в остальных случаях."
+#~ msgid "How the Home overlay opens. Auto uses PS + Square while Steam is running, and the PS button otherwise."
+#~ msgstr "Как открывается оверлей Home. Авто использует PS + Square, пока запущен Steam, и кнопку PS в остальных случаях."
+#~ msgid "PS + □"
+#~ msgstr "PS + □"
+#~ msgid "PS + Square"
+#~ msgstr "PS + Square"

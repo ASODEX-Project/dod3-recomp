@@ -114,13 +114,13 @@ void load_fonts(Fonts& F)
     ImGuiIO& io = ImGui::GetIO();
     ImFontConfig cfg;
     cfg.FontDataOwnedByAtlas = false;   /* the arrays are the program's own */
-    /* Inter includes U+25A1. Keep it in the ranges for backends that still
+    /* Inter includes U+00D7. Keep it in the ranges for backends that still
      * bake a fixed atlas; 1.92 loads the glyph on demand otherwise. */
     static ImVector<ImWchar> ranges;
     if (ranges.empty()) {
         ImFontGlyphRangesBuilder b;
         b.AddRanges(io.Fonts->GetGlyphRangesCyrillic());
-        b.AddChar((ImWchar)0x25A1);   /* □ */
+        b.AddChar((ImWchar)0x00D7);   /* ×, Latin-1; Inter has it */
         b.AddChar((ImWchar)0x25B3);   /* △, already used by the Home overlay */
         b.AddChar((ImWchar)0x2191);   /* ↑ */
         b.BuildRanges(&ranges);

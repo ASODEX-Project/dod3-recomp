@@ -2104,11 +2104,11 @@ msgid "PS / Home / Esc: close"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "PS + □ / Esc: close"
+msgid "PS + × / Esc: close"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "PS + Square / Esc: close"
+msgid "PS + X / Esc: close"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
@@ -2426,11 +2426,11 @@ msgid "Overlay"
 msgstr ""
 
 #: src/ui/launcher.cpp
-msgid "How the Home overlay opens. Auto uses PS + □ while Steam is running, and the PS button otherwise."
+msgid "How the Home overlay opens. Auto uses PS + × while Steam is running, and the PS button otherwise."
 msgstr ""
 
 #: src/ui/launcher.cpp
-msgid "How the Home overlay opens. Auto uses PS + Square while Steam is running, and the PS button otherwise."
+msgid "How the Home overlay opens. Auto uses PS + X while Steam is running, and the PS button otherwise."
 msgstr ""
 
 #: src/ui/launcher.cpp
@@ -2438,11 +2438,11 @@ msgid "Disabled"
 msgstr ""
 
 #: src/ui/launcher.cpp
-msgid "PS + □"
+msgid "PS + ×"
 msgstr ""
 
 #: src/ui/launcher.cpp
-msgid "PS + Square"
+msgid "PS + X"
 msgstr ""
 
 #: src/ui/launcher.cpp

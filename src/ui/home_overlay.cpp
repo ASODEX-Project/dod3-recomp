@@ -159,10 +159,10 @@ bool guide_held()
     return g && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_GUIDE);
 }
 
-bool west_held()
+bool south_held()
 {
     SDL_Gamepad* g = pad0();
-    return g && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_WEST);
+    return g && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_SOUTH);
 }
 
 bool steam_process_running()
@@ -231,7 +231,9 @@ OverlayMode overlay_mode()
     if (!e || !*e || !strcmp(e, "auto")) return kOverlayAuto;
     if (!strcmp(e, "0") || !strcmp(e, "off") || !strcmp(e, "disabled")) return kOverlayOff;
     if (!strcmp(e, "ps")) return kOverlayPs;
-    if (!strcmp(e, "combo") || !strcmp(e, "square")) return kOverlayCombo;
+    if (!strcmp(e, "combo") || !strcmp(e, "ps_cross") || !strcmp(e, "ps_x") ||
+        !strcmp(e, "square") || !strcmp(e, "ps_square"))
+        return kOverlayCombo;
     return kOverlayAuto;
 }
 
@@ -243,16 +245,16 @@ bool overlay_combo_active()
     return false;
 }
 
-bool overlay_square_glyph()
+bool overlay_cross_glyph()
 {
     ImFont* font = ImGui::GetFont();
-    return font && font->IsGlyphInFont((ImWchar)0x25A1);
+    return font && font->IsGlyphInFont((ImWchar)0x00D7);
 }
 
 const char* overlay_close_hint()
 {
     if (!overlay_combo_active()) return tr("PS / Home / Esc: close");
-    return overlay_square_glyph() ? tr("PS + □ / Esc: close") : tr("PS + Square / Esc: close");
+    return overlay_cross_glyph() ? tr("PS + × / Esc: close") : tr("PS + X / Esc: close");
 }
 
 bool key_named(const char* name)
@@ -1490,8 +1492,8 @@ float dod3_home_overlay_list_scroll()
 void dod3_home_overlay_poll()
 {
     const bool guide = guide_held();
-    const bool west = west_held();
-    const bool combo = guide && west;
+    const bool south = south_held();
+    const bool combo = guide && south;
     const bool home = key_named("Home");
     const bool focused = dod3_kbm_window_focused();
     const OverlayMode mode = overlay_mode();

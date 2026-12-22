@@ -208,15 +208,15 @@ void extra_rows(std::vector<Dod3RowSpec>& rows)
               .choices = { { nullptr, TR_NOOP("On") }, { "0", TR_NOOP("Off") } } });
 #endif
     {
-        const bool square = ImGui::GetFont() && ImGui::GetFont()->IsGlyphInFont((ImWchar)0x25A1);
+        const bool cross = ImGui::GetFont() && ImGui::GetFont()->IsGlyphInFont((ImWchar)0x00D7);
         rows.push_back({ .key = "DOD3_OVERLAY",
                          .label = TR_NOOP("Overlay"),
-                         .desc = square
-                             ? TR_NOOP("How the Home overlay opens. Auto uses PS + □ while Steam is running, and the PS button otherwise.")
-                             : TR_NOOP("How the Home overlay opens. Auto uses PS + Square while Steam is running, and the PS button otherwise."),
+                         .desc = cross
+                             ? TR_NOOP("How the Home overlay opens. Auto uses PS + × while Steam is running, and the PS button otherwise.")
+                             : TR_NOOP("How the Home overlay opens. Auto uses PS + X while Steam is running, and the PS button otherwise."),
                          .choices = { { "0", TR_NOOP("Disabled") },
                                       { "ps", "PS" },
-                                      { "combo", square ? TR_NOOP("PS + □") : TR_NOOP("PS + Square") },
+                                      { "ps_cross", cross ? TR_NOOP("PS + ×") : TR_NOOP("PS + X") },
                                       { nullptr, TR_NOOP("Auto") } },
                          .def = 3,
                          .live = true });
@@ -1659,6 +1659,9 @@ struct Launcher : Kit {
             }
             if (c && !strcmp(c, v)) return (int)i;
             if (c && !strcmp(r.key, "RSX_SCALE") && atof(c) == atof(v)) return (int)i;
+            if (c && !strcmp(r.key, "DOD3_OVERLAY") && !strcmp(c, "ps_cross") &&
+                (!strcmp(v, "combo") || !strcmp(v, "ps_x") || !strcmp(v, "square") || !strcmp(v, "ps_square")))
+                return (int)i;
         }
         if (!v || !*v) return r.def;
         if (other) *other = v;
