@@ -1104,24 +1104,38 @@ file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/gen/cursor_data.h"
      CONTENT "/* Generated from src/res/cursor.png by CMakeLists.txt. */\nstatic const unsigned char kCursorPng[] = {${_bytes}};\n"
      @ONLY)
 
-# The Home overlay's controller pictures (src/res/pad_*.png), embedded so the
-# Gamepad tab still draws them when dod3.exe is moved away from its folder.
-set(_pad_h "/* Generated from src/res/pad_*.png by CMakeLists.txt. */\n")
-foreach(_pad ps5 ps4 ps3 xbox switch)
-    set(_png "${CMAKE_CURRENT_SOURCE_DIR}/src/res/pad_${_pad}.png")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_png}")
-    file(READ "${_png}" _hex HEX)
-    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _bytes "${_hex}")
-    string(APPEND _pad_h "static const unsigned char kPadPng_${_pad}[] = {${_bytes}};\n")
-endforeach()
-foreach(_extra pad_ps5_top_V2)
-    set(_png "${CMAKE_CURRENT_SOURCE_DIR}/src/res/${_extra}.png")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_png}")
-    file(READ "${_png}" _hex HEX)
-    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _bytes "${_hex}")
-    string(MAKE_C_IDENTIFIER "${_extra}" _id)
-    string(APPEND _pad_h "static const unsigned char kPadPng_${_id}[] = {${_bytes}};\n")
-endforeach()
+# The Home overlay's controller pictures, embedded so the Gamepad tab still
+# draws them when dod3.exe is moved away from its folder.
+set(_pad_h "/* Generated from src/res/{DS3,DS4,Dualsense,Xbox,Nintendo} by CMakeLists.txt. */\n")
+set(_pad_front
+    ps5 Dualsense/pad_ps5.png
+    ps4 DS4/pad_ps4.png
+    ps3 DS3/pad_ps3.png
+    xbox Xbox/pad_xbox.png
+    switch Nintendo/pad_switch.png)
+set(_pad_top
+    ps5 Dualsense/pad_ps5_top.png
+    ps4 DS4/pad_ps4_top.png
+    ps3 DS3/pad_ps3_top.png
+    xbox Xbox/pad_xbox_top.png
+    switch Nintendo/pad_switch_top.png)
+macro(_dod3_embed_pads _list _suffix)
+    set(_i 0)
+    list(LENGTH ${_list} _n)
+    while(_i LESS _n)
+        list(GET ${_list} ${_i} _id)
+        math(EXPR _j "${_i}+1")
+        list(GET ${_list} ${_j} _rel)
+        set(_png "${CMAKE_CURRENT_SOURCE_DIR}/src/res/${_rel}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_png}")
+        file(READ "${_png}" _hex HEX)
+        string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _bytes "${_hex}")
+        string(APPEND _pad_h "static const unsigned char kPadPng_${_id}${_suffix}[] = {${_bytes}};\n")
+        math(EXPR _i "${_i}+2")
+    endwhile()
+endmacro()
+_dod3_embed_pads(_pad_front "")
+_dod3_embed_pads(_pad_top "_top")
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/gen/pad_sprites.h" CONTENT "${_pad_h}" @ONLY)
 
 # app.rc carries the icon and the version block, and needs a resource
@@ -1292,18 +1306,17 @@ if(NOT APPLE AND NOT DOD3_HOST_CONSOLE)
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/res/photomode_logo.png"
                 "$<TARGET_FILE_DIR:${PROJECT_NAME}>/photomode_logo.png"
         VERBATIM)
-    foreach(_pad ps5 ps4 ps3 xbox switch)
+    foreach(_rel
+            Dualsense/pad_ps5.png Dualsense/pad_ps5_top.png
+            DS4/pad_ps4.png DS4/pad_ps4_top.png
+            DS3/pad_ps3.png DS3/pad_ps3_top.png
+            Xbox/pad_xbox.png Xbox/pad_xbox_top.png
+            Nintendo/pad_switch.png Nintendo/pad_switch_top.png)
+        get_filename_component(_name "${_rel}" NAME)
         add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "${CMAKE_CURRENT_SOURCE_DIR}/src/res/pad_${_pad}.png"
-                    "$<TARGET_FILE_DIR:${PROJECT_NAME}>/pad_${_pad}.png"
-            VERBATIM)
-    endforeach()
-    foreach(_extra pad_ps5_top_V2)
-        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "${CMAKE_CURRENT_SOURCE_DIR}/src/res/${_extra}.png"
-                    "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${_extra}.png"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/src/res/${_rel}"
+                    "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${_name}"
             VERBATIM)
     endforeach()
 endif()

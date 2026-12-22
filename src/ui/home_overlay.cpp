@@ -703,62 +703,75 @@ struct Pt { float x, y; };
  * North, East, South, West. */
 struct Mark { float u, v, hw, hh; };
 
+/* Seed points inside each button, measured on the front sprites. Masks are
+ * flood-filled from these seeds so the highlight follows the PNG outline. */
 const Mark kMark[6][16] = {
     {},
     {   /* Xbox */
-        { 0.332f, 0.469f, 0.028f, 0.040f }, { 0.237f, 0.301f, 0.055f, 0.055f },
-        { 0.631f, 0.524f, 0.055f, 0.055f }, { 0.410f, 0.474f, 0.026f, 0.040f },
-        { 0.367f, 0.471f, 0.028f, 0.028f }, { 0.413f, 0.532f, 0.028f, 0.028f },
-        { 0.367f, 0.594f, 0.028f, 0.028f }, { 0.320f, 0.532f, 0.028f, 0.028f },
+        { 0.418f, 0.303f, 0.028f, 0.040f }, { 0.239f, 0.302f, 0.055f, 0.055f },
+        { 0.631f, 0.524f, 0.055f, 0.055f }, { 0.574f, 0.303f, 0.026f, 0.040f },
+        { 0.367f, 0.445f, 0.028f, 0.028f }, { 0.400f, 0.533f, 0.028f, 0.028f },
+        { 0.367f, 0.625f, 0.028f, 0.028f }, { 0.335f, 0.533f, 0.028f, 0.028f },
         { 0.255f, 0.038f, 0.055f, 0.022f }, { 0.745f, 0.038f, 0.055f, 0.022f },
         { 0.230f, 0.098f, 0.062f, 0.020f }, { 0.770f, 0.098f, 0.062f, 0.020f },
-        { 0.759f, 0.203f, 0.033f, 0.033f }, { 0.830f, 0.306f, 0.033f, 0.033f },
-        { 0.759f, 0.404f, 0.033f, 0.033f }, { 0.691f, 0.306f, 0.033f, 0.033f },
+        { 0.759f, 0.204f, 0.033f, 0.033f }, { 0.828f, 0.305f, 0.033f, 0.033f },
+        { 0.759f, 0.406f, 0.033f, 0.033f }, { 0.690f, 0.305f, 0.033f, 0.033f },
     },
     {   /* PS3 */
-        { 0.394f, 0.343f, 0.028f, 0.028f }, { 0.354f, 0.553f, 0.062f, 0.062f },
-        { 0.646f, 0.553f, 0.062f, 0.062f }, { 0.604f, 0.343f, 0.028f, 0.028f },
-        { 0.210f, 0.258f, 0.028f, 0.028f }, { 0.285f, 0.365f, 0.028f, 0.028f },
-        { 0.226f, 0.451f, 0.028f, 0.028f }, { 0.148f, 0.345f, 0.028f, 0.028f },
+        { 0.411f, 0.343f, 0.028f, 0.028f }, { 0.354f, 0.553f, 0.062f, 0.062f },
+        { 0.645f, 0.553f, 0.062f, 0.062f }, { 0.584f, 0.344f, 0.028f, 0.028f },
+        { 0.213f, 0.268f, 0.028f, 0.028f }, { 0.262f, 0.344f, 0.028f, 0.028f },
+        { 0.213f, 0.419f, 0.028f, 0.028f }, { 0.164f, 0.344f, 0.028f, 0.028f },
         { 0.215f, 0.040f, 0.050f, 0.024f }, { 0.785f, 0.040f, 0.050f, 0.024f },
         { 0.220f, 0.118f, 0.060f, 0.022f }, { 0.780f, 0.118f, 0.060f, 0.022f },
-        { 0.785f, 0.231f, 0.034f, 0.034f }, { 0.860f, 0.346f, 0.034f, 0.034f },
-        { 0.785f, 0.455f, 0.034f, 0.034f }, { 0.710f, 0.346f, 0.034f, 0.034f },
+        { 0.786f, 0.230f, 0.034f, 0.034f }, { 0.861f, 0.344f, 0.034f, 0.034f },
+        { 0.786f, 0.457f, 0.034f, 0.034f }, { 0.712f, 0.343f, 0.034f, 0.034f },
     },
     {   /* PS4 */
-        { 0.305f, 0.148f, 0.014f, 0.034f }, { 0.343f, 0.512f, 0.068f, 0.068f },
-        { 0.657f, 0.512f, 0.068f, 0.068f }, { 0.695f, 0.148f, 0.014f, 0.034f },
-        { 0.200f, 0.221f, 0.028f, 0.028f }, { 0.264f, 0.300f, 0.028f, 0.028f },
-        { 0.206f, 0.372f, 0.028f, 0.028f }, { 0.143f, 0.293f, 0.028f, 0.028f },
+        { 0.300f, 0.143f, 0.014f, 0.034f }, { 0.343f, 0.509f, 0.068f, 0.068f },
+        { 0.656f, 0.509f, 0.068f, 0.068f }, { 0.699f, 0.143f, 0.014f, 0.034f },
+        { 0.196f, 0.222f, 0.028f, 0.028f }, { 0.245f, 0.299f, 0.028f, 0.028f },
+        { 0.196f, 0.375f, 0.028f, 0.028f }, { 0.146f, 0.299f, 0.028f, 0.028f },
         { 0.200f, 0.032f, 0.050f, 0.018f }, { 0.800f, 0.032f, 0.050f, 0.018f },
         { 0.198f, 0.078f, 0.062f, 0.018f }, { 0.802f, 0.078f, 0.062f, 0.018f },
-        { 0.804f, 0.187f, 0.034f, 0.034f }, { 0.871f, 0.297f, 0.034f, 0.034f },
-        { 0.804f, 0.407f, 0.034f, 0.034f }, { 0.733f, 0.297f, 0.034f, 0.034f },
+        { 0.803f, 0.190f, 0.034f, 0.034f }, { 0.873f, 0.298f, 0.034f, 0.034f },
+        { 0.803f, 0.407f, 0.034f, 0.034f }, { 0.734f, 0.298f, 0.034f, 0.034f },
     },
-    {   /* PS5, measured on pad_ps5.png */
-        { 0.270f, 0.135f, 0.012f, 0.033f }, { 0.343f, 0.490f, 0.072f, 0.072f },
-        { 0.657f, 0.490f, 0.072f, 0.072f }, { 0.730f, 0.135f, 0.012f, 0.033f },
-        { 0.193f, 0.212f, 0.026f, 0.026f }, { 0.244f, 0.285f, 0.026f, 0.026f },
-        { 0.193f, 0.358f, 0.026f, 0.026f }, { 0.142f, 0.285f, 0.026f, 0.026f },
+    {   /* PS5 */
+        { 0.270f, 0.133f, 0.012f, 0.033f }, { 0.342f, 0.488f, 0.072f, 0.072f },
+        { 0.657f, 0.488f, 0.072f, 0.072f }, { 0.729f, 0.133f, 0.012f, 0.033f },
+        { 0.193f, 0.209f, 0.026f, 0.026f }, { 0.244f, 0.285f, 0.026f, 0.026f },
+        { 0.193f, 0.361f, 0.026f, 0.026f }, { 0.142f, 0.285f, 0.026f, 0.026f },
         { 0.200f, 0.030f, 0.0475f, 0.015f }, { 0.800f, 0.030f, 0.0475f, 0.015f },
         { 0.195f, 0.062f, 0.0625f, 0.016f }, { 0.805f, 0.062f, 0.0625f, 0.016f },
-        { 0.805f, 0.180f, 0.033f, 0.033f }, { 0.875f, 0.285f, 0.033f, 0.033f },
-        { 0.805f, 0.390f, 0.033f, 0.033f }, { 0.735f, 0.285f, 0.033f, 0.033f },
+        { 0.804f, 0.180f, 0.033f, 0.033f }, { 0.874f, 0.285f, 0.033f, 0.033f },
+        { 0.804f, 0.390f, 0.033f, 0.033f }, { 0.735f, 0.285f, 0.033f, 0.033f },
     },
     {   /* Switch */
-        { 0.358f, 0.212f, 0.028f, 0.028f }, { 0.226f, 0.306f, 0.060f, 0.060f },
-        { 0.635f, 0.500f, 0.060f, 0.060f }, { 0.624f, 0.202f, 0.024f, 0.024f },
-        { 0.333f, 0.446f, 0.026f, 0.026f }, { 0.391f, 0.508f, 0.026f, 0.026f },
-        { 0.350f, 0.559f, 0.026f, 0.026f }, { 0.296f, 0.490f, 0.026f, 0.026f },
+        { 0.375f, 0.202f, 0.028f, 0.028f }, { 0.228f, 0.307f, 0.060f, 0.060f },
+        { 0.634f, 0.500f, 0.060f, 0.060f }, { 0.625f, 0.202f, 0.024f, 0.024f },
+        { 0.349f, 0.450f, 0.026f, 0.026f }, { 0.400f, 0.501f, 0.026f, 0.026f },
+        { 0.349f, 0.555f, 0.026f, 0.026f }, { 0.300f, 0.501f, 0.026f, 0.026f },
         { 0.250f, 0.036f, 0.055f, 0.020f }, { 0.750f, 0.036f, 0.055f, 0.020f },
         { 0.220f, 0.092f, 0.064f, 0.018f }, { 0.780f, 0.092f, 0.064f, 0.018f },
-        { 0.766f, 0.206f, 0.034f, 0.034f }, { 0.838f, 0.306f, 0.034f, 0.034f },
-        { 0.766f, 0.406f, 0.034f, 0.034f }, { 0.695f, 0.306f, 0.034f, 0.034f },
+        { 0.768f, 0.209f, 0.034f, 0.034f }, { 0.839f, 0.307f, 0.034f, 0.034f },
+        { 0.768f, 0.406f, 0.034f, 0.034f }, { 0.697f, 0.307f, 0.034f, 0.034f },
     },
 };
 
-const float kStickR[6] = { 0, 0.062f, 0.070f, 0.068f, 0.072f, 0.068f };
-const float kStickCap[6] = { 0, 0.036f, 0.040f, 0.040f, 0.042f, 0.040f };
+/* Top-view seeds: L2, L1, R2, R1. */
+const float kTopSeed[6][4][2] = {
+    {},
+    { { 0.280f, 0.389f }, { 0.306f, 0.646f }, { 0.720f, 0.389f }, { 0.693f, 0.646f } },
+    { { 0.269f, 0.306f }, { 0.269f, 0.588f }, { 0.730f, 0.305f }, { 0.730f, 0.588f } },
+    { { 0.271f, 0.371f }, { 0.266f, 0.561f }, { 0.728f, 0.370f }, { 0.733f, 0.536f } },
+    { { 0.271f, 0.319f }, { 0.266f, 0.612f }, { 0.728f, 0.318f }, { 0.733f, 0.612f } },
+    { { 0.268f, 0.367f }, { 0.298f, 0.631f }, { 0.731f, 0.367f }, { 0.701f, 0.631f } },
+};
+const float kTouchSeed[6][2] = { {}, {}, {}, { 0.499f, 0.199f }, { 0.500f, 0.177f }, {} };
+
+const float kStickR[6] = { 0, 0.071f, 0.078f, 0.068f, 0.070f, 0.072f };
+const float kStickCap[6] = { 0, 0.033f, 0.038f, 0.033f, 0.033f, 0.036f };
 
 Mark ctrl_mark(int family, int id)
 {
@@ -809,32 +822,57 @@ ImTextureData* pad_texture(int family, int* w, int* h)
     return t.tex;
 }
 
-PadTex g_ps5_top;
-PadTex g_ps5_pad[4];   /* source order: left upper, left lower, right upper, right lower */
-bool g_ps5_pads_ready = false;
+PadTex g_pad_top[6];
+PadTex g_front_mask[6][16];
+PadTex g_top_mask[6][4];
+PadTex g_touch_mask[6];
+bool g_masks_ready[6] = {};
 
-void make_pad_mask(const std::vector<uint8_t>& src, int w, int h, int sx, int sy, PadTex& out)
+const unsigned char* pad_top_png(int family, size_t* n)
+{
+    switch (family) {
+    case 1: *n = sizeof kPadPng_xbox_top; return kPadPng_xbox_top;
+    case 2: *n = sizeof kPadPng_ps3_top; return kPadPng_ps3_top;
+    case 3: *n = sizeof kPadPng_ps4_top; return kPadPng_ps4_top;
+    case 4: *n = sizeof kPadPng_ps5_top; return kPadPng_ps5_top;
+    case 5: *n = sizeof kPadPng_switch_top; return kPadPng_switch_top;
+    default: *n = 0; return nullptr;
+    }
+}
+
+bool pad_wall(const std::vector<uint8_t>& src, int i)
+{
+    return src[(size_t)i * 4 + 3] > 40 && src[(size_t)i * 4] > 70;
+}
+
+bool find_seed(const std::vector<uint8_t>& src, int w, int h, int* sx, int* sy)
+{
+    if (*sx >= 0 && *sy >= 0 && *sx < w && *sy < h && !pad_wall(src, *sy * w + *sx)) return true;
+    for (int r = 1; r <= 14; r++) {
+        for (int dy = -r; dy <= r; dy++) {
+            for (int dx = -r; dx <= r; dx++) {
+                const int x = *sx + dx, y = *sy + dy;
+                if (x < 0 || y < 0 || x >= w || y >= h) continue;
+                if (!pad_wall(src, y * w + x)) {
+                    *sx = x;
+                    *sy = y;
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+void mask_from_fill(const std::vector<uint8_t>& fill, int w, int h, PadTex& out)
 {
     std::vector<uint8_t> mask((size_t)w * h * 4, 0);
-    std::vector<uint8_t> seen((size_t)w * h);
-    std::vector<int> stack = { sy * w + sx };
-    seen[(size_t)sy * w + sx] = 1;
-    while (!stack.empty()) {
-        const int i = stack.back();
-        stack.pop_back();
-        const int x = i % w, y = i / w;
+    for (int i = 0; i < w * h; i++) {
+        if (!fill[(size_t)i]) continue;
         mask[(size_t)i * 4 + 0] = 255;
         mask[(size_t)i * 4 + 1] = 255;
         mask[(size_t)i * 4 + 2] = 255;
         mask[(size_t)i * 4 + 3] = 255;
-        const int nb[4] = { i - 1, i + 1, i - w, i + w };
-        const bool ok[4] = { x > 0, x < w - 1, y > 0, y < h - 1 };
-        for (int k = 0; k < 4; k++) {
-            if (!ok[k] || seen[(size_t)nb[k]]) continue;
-            if (src[(size_t)nb[k] * 4 + 3] > 40) continue;
-            seen[(size_t)nb[k]] = 1;
-            stack.push_back(nb[k]);
-        }
     }
     out.w = w;
     out.h = h;
@@ -842,17 +880,120 @@ void make_pad_mask(const std::vector<uint8_t>& src, int w, int h, int sx, int sy
     out.tried = true;
 }
 
-void ensure_ps5_top()
+bool flood_fill(const std::vector<uint8_t>& src, int w, int h, int sx, int sy, std::vector<uint8_t>& fill)
 {
-    if (g_ps5_pads_ready) return;
-    g_ps5_pads_ready = true;
-    std::vector<uint8_t> file(kPadPng_pad_ps5_top_V2, kPadPng_pad_ps5_top_V2 + sizeof kPadPng_pad_ps5_top_V2), rgba;
-    if (!dod3setup::png_rgba(file, &rgba, &g_ps5_top.w, &g_ps5_top.h) || g_ps5_top.w <= 0) return;
-    g_ps5_top.tex = art_texture(rgba, g_ps5_top.w, g_ps5_top.h);
-    g_ps5_top.tried = true;
-    /* Unmirrored V2: left upper scoop, left lower dome, right upper scoop, right lower dome. */
-    const int seed[4][2] = { { 617, 200 }, { 613, 418 }, { 1686, 200 }, { 1690, 418 } };
-    for (int i = 0; i < 4; i++) make_pad_mask(rgba, g_ps5_top.w, g_ps5_top.h, seed[i][0], seed[i][1], g_ps5_pad[i]);
+    if (!find_seed(src, w, h, &sx, &sy)) return false;
+    fill.assign((size_t)w * h, 0);
+    std::vector<int> stack = { sy * w + sx };
+    fill[(size_t)sy * w + sx] = 1;
+    int n = 0;
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        n++;
+        const int x = i % w, y = i / w;
+        const int nb[4] = { i - 1, i + 1, i - w, i + w };
+        const bool ok[4] = { x > 0, x < w - 1, y > 0, y < h - 1 };
+        for (int k = 0; k < 4; k++) {
+            if (!ok[k] || fill[(size_t)nb[k]] || pad_wall(src, nb[k])) continue;
+            fill[(size_t)nb[k]] = 1;
+            stack.push_back(nb[k]);
+        }
+    }
+    return n > 8 && n < w * h / 3;
+}
+
+void dilate_fill(std::vector<uint8_t>& fill, int w, int h)
+{
+    std::vector<uint8_t> next = fill;
+    for (int y = 1; y < h - 1; y++) {
+        for (int x = 1; x < w - 1; x++) {
+            const int i = y * w + x;
+            if (fill[(size_t)i]) continue;
+            if (fill[(size_t)i - 1] || fill[(size_t)i + 1] || fill[(size_t)i - w] || fill[(size_t)i + w])
+                next[(size_t)i] = 1;
+        }
+    }
+    fill.swap(next);
+}
+
+void make_button_mask(const std::vector<uint8_t>& src, int w, int h, float u, float v, PadTex& out)
+{
+    std::vector<uint8_t> fill;
+    if (!flood_fill(src, w, h, (int)(u * w), (int)(v * h), fill)) return;
+    dilate_fill(fill, w, h);
+    dilate_fill(fill, w, h);
+    mask_from_fill(fill, w, h, out);
+}
+
+void make_switch_dpad_masks(const std::vector<uint8_t>& src, int w, int h, PadTex* masks)
+{
+    std::vector<uint8_t> fill;
+    if (!flood_fill(src, w, h, (int)(0.349f * w), (int)(0.501f * h), fill)) return;
+    dilate_fill(fill, w, h);
+    const float cx = 0.349f * w, cy = 0.501f * h;
+    const float arm = 0.028f * w;
+    std::vector<uint8_t> part((size_t)w * h, 0);
+    const int ids[4] = { 4, 5, 6, 7 };
+    for (int a = 0; a < 4; a++) {
+        std::fill(part.begin(), part.end(), 0);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (!fill[(size_t)y * w + x]) continue;
+                const float dx = x - cx, dy = y - cy;
+                bool on = false;
+                if (a == 0) on = dy < -arm * 0.35f && std::fabs(dx) <= arm;
+                if (a == 1) on = dx > arm * 0.35f && std::fabs(dy) <= arm;
+                if (a == 2) on = dy > arm * 0.35f && std::fabs(dx) <= arm;
+                if (a == 3) on = dx < -arm * 0.35f && std::fabs(dy) <= arm;
+                if (on) part[(size_t)y * w + x] = 1;
+            }
+        }
+        mask_from_fill(part, w, h, masks[ids[a]]);
+    }
+}
+
+void ensure_pad_masks(int family)
+{
+    if (family < 1 || family > 5 || g_masks_ready[family]) return;
+    g_masks_ready[family] = true;
+    int fw = 0, fh = 0;
+    pad_texture(family, &fw, &fh);
+    size_t n = 0;
+    const unsigned char* png = pad_png(family, &n);
+    std::vector<uint8_t> file, rgba;
+    if (png && n) file.assign(png, png + n);
+    if (!file.empty() && dod3setup::png_rgba(file, &rgba, &fw, &fh) && fw > 0) {
+        for (int id = 0; id < 16; id++) {
+            if (id == 1 || id == 2 || id == 8 || id == 9 || id == 10 || id == 11) continue;
+            if (family == 5 && id >= 4 && id <= 7) continue;
+            const Mark m = ctrl_mark(family, id);
+            make_button_mask(rgba, fw, fh, m.u, m.v, g_front_mask[family][id]);
+        }
+        if (family == 5) make_switch_dpad_masks(rgba, fw, fh, g_front_mask[family]);
+        if (family == 3 || family == 4)
+            make_button_mask(rgba, fw, fh, kTouchSeed[family][0], kTouchSeed[family][1], g_touch_mask[family]);
+    }
+    size_t tn = 0;
+    const unsigned char* top = pad_top_png(family, &tn);
+    std::vector<uint8_t> tfile, trgba;
+    int tw = 0, th = 0;
+    if (top && tn) tfile.assign(top, top + tn);
+    if (!tfile.empty() && dod3setup::png_rgba(tfile, &trgba, &tw, &th) && tw > 0) {
+        g_pad_top[family].w = tw;
+        g_pad_top[family].h = th;
+        g_pad_top[family].tex = art_texture(trgba, tw, th);
+        g_pad_top[family].tried = true;
+        for (int i = 0; i < 4; i++)
+            make_button_mask(trgba, tw, th, kTopSeed[family][i][0], kTopSeed[family][i][1], g_top_mask[family][i]);
+    }
+}
+
+void draw_mask(ImDrawList* dl, const PadTex& mask, ImVec2 a, ImVec2 b, float amount)
+{
+    if (amount <= 0.02f || !mask.tex) return;
+    dl->AddImage(mask.tex->GetTexRef(), a, b, ImVec2(0, 0), ImVec2(1, 1),
+                 IM_COL32(222, 48, 62, (int)(70 + 150 * amount)));
 }
 
 /* The launcher's button-prompt style, when the player picked one. Keyboard
@@ -926,86 +1067,6 @@ LivePad live_pad()
     return s;
 }
 
-const char* face_letter(int family, int id)
-{
-    if (family == 1) {
-        if (id == 12) return "Y";
-        if (id == 13) return "B";
-        if (id == 14) return "A";
-        return "X";
-    }
-    if (id == 12) return "X";
-    if (id == 13) return "A";
-    if (id == 14) return "B";
-    return "Y";
-}
-
-void draw_face_mark(ImDrawList* dl, ImVec2 c, float r, int family, int id, ImU32 col)
-{
-    if (family == 1 || family == 5) {
-        const char* g = face_letter(family, id);
-        const float fs = r * 1.15f;
-        const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0, g);
-        dl->AddText(ImGui::GetFont(), fs, c - ts * 0.5f, col, g);
-        return;
-    }
-    const float t = std::max(1.4f, r * 0.12f);
-    if (id == 12) {   /* triangle */
-        dl->AddTriangle(c + ImVec2(0, -r * 0.55f), c + ImVec2(r * 0.52f, r * 0.40f),
-                        c + ImVec2(-r * 0.52f, r * 0.40f), col, t);
-    } else if (id == 13) {
-        dl->AddCircle(c, r * 0.48f, col, 24, t);
-    } else if (id == 14) {
-        dl->AddLine(c + ImVec2(-r * 0.38f, -r * 0.38f), c + ImVec2(r * 0.38f, r * 0.38f), col, t);
-        dl->AddLine(c + ImVec2(r * 0.38f, -r * 0.38f), c + ImVec2(-r * 0.38f, r * 0.38f), col, t);
-    } else {
-        dl->AddRect(c - ImVec2(r * 0.40f, r * 0.40f), c + ImVec2(r * 0.40f, r * 0.40f), col, 1.0f, 0, t);
-    }
-}
-
-void draw_tilted_pill(ImDrawList* dl, ImVec2 c, float hw, float hh, float ang, float amount)
-{
-    if (amount <= 0.02f) return;
-    const float ca = std::cos(ang), sa = std::sin(ang);
-    auto rot = [&](float x, float y) { return ImVec2(c.x + x * ca - y * sa, c.y + x * sa + y * ca); };
-    ImVec2 pts[16];
-    int n = 0;
-    const float r = std::min(hw, hh);
-    const float ix = std::max(0.0f, hw - r), iy = std::max(0.0f, hh - r);
-    const float corners[4][2] = { { ix, -iy }, { ix, iy }, { -ix, iy }, { -ix, -iy } };
-    for (int k = 0; k < 4; k++) {
-        const float a0 = -1.5707963f + k * 1.5707963f;
-        for (int s = 0; s <= 3; s++) {
-            const float a = a0 + s * (1.5707963f / 3.0f);
-            pts[n++] = rot(corners[k][0] + std::cos(a) * r, corners[k][1] + std::sin(a) * r);
-        }
-    }
-    const int alpha = (int)(40 + 150 * amount);
-    dl->AddConvexPolyFilled(pts, n, IM_COL32(222, 48, 62, alpha));
-    dl->AddPolyline(pts, n, IM_COL32(255, 220, 224, (int)(80 + 160 * amount)), ImDrawFlags_Closed, 1.6f);
-}
-
-void draw_dpad_shield(ImDrawList* dl, ImVec2 c, float r, int id, float amount)
-{
-    if (amount <= 0.02f) return;
-    /* Point toward the D-pad centre: Up points down, Right points left, and so on. */
-    const float dir = id == 4 ? 1.5707963f : id == 5 ? 3.14159265f : id == 6 ? -1.5707963f : 0.0f;
-    const float ca = std::cos(dir), sa = std::sin(dir);
-    auto rot = [&](float x, float y) { return ImVec2(c.x + x * ca - y * sa, c.y + x * sa + y * ca); };
-    ImVec2 pts[10];
-    pts[0] = rot(r * 1.12f, 0);
-    pts[1] = rot(r * 0.50f, r * 0.74f);
-    pts[2] = rot(-r * 0.18f, r * 0.92f);
-    pts[3] = rot(-r * 0.86f, r * 0.66f);
-    pts[4] = rot(-r * 1.12f, r * 0.22f);
-    pts[5] = rot(-r * 1.12f, -r * 0.22f);
-    pts[6] = rot(-r * 0.86f, -r * 0.66f);
-    pts[7] = rot(-r * 0.18f, -r * 0.92f);
-    pts[8] = rot(r * 0.50f, -r * 0.74f);
-    const int alpha = (int)(40 + 150 * amount);
-    dl->AddConvexPolyFilled(pts, 9, IM_COL32(222, 48, 62, alpha));
-    dl->AddPolyline(pts, 9, IM_COL32(255, 220, 224, (int)(80 + 160 * amount)), ImDrawFlags_Closed, 1.5f);
-}
 
 void draw_glow(ImDrawList* dl, ImVec2 c, float rw, float rh, int id, float amount)
 {
@@ -1024,94 +1085,6 @@ void draw_glow(ImDrawList* dl, ImVec2 c, float rw, float rh, int id, float amoun
     dl->AddCircle(c, rw, ring, 28, 1.6f);
 }
 
-void shoulder_pad(ImDrawList* dl, ImVec2 a, ImVec2 b, bool dome_top, bool on, float fill)
-{
-    const ImU32 wire = on ? kCrimson : IM_COL32(220, 220, 226, 230);
-    const float w = b.x - a.x, h = b.y - a.y;
-    dl->PathClear();
-    if (dome_top) {
-        dl->PathLineTo(ImVec2(a.x, b.y));
-        dl->PathLineTo(ImVec2(a.x, a.y + h * 0.45f));
-        dl->PathBezierCubicCurveTo(ImVec2(a.x, a.y), ImVec2(b.x, a.y), ImVec2(b.x, a.y + h * 0.45f));
-        dl->PathLineTo(ImVec2(b.x, b.y));
-    } else {
-        dl->PathLineTo(a);
-        dl->PathLineTo(ImVec2(b.x, a.y));
-        dl->PathLineTo(ImVec2(b.x, a.y + h * 0.42f));
-        dl->PathBezierCubicCurveTo(ImVec2(b.x, b.y), ImVec2(a.x, b.y), ImVec2(a.x, a.y + h * 0.42f));
-    }
-    if (on || fill > 0.05f) {
-        const int alpha = (int)(55 + 150 * std::max(on ? 1.0f : 0.0f, fill));
-        dl->PathFillConvex(IM_COL32(222, 48, 62, alpha));
-        if (dome_top) {
-            dl->PathLineTo(ImVec2(a.x, b.y));
-            dl->PathLineTo(ImVec2(a.x, a.y + h * 0.45f));
-            dl->PathBezierCubicCurveTo(ImVec2(a.x, a.y), ImVec2(b.x, a.y), ImVec2(b.x, a.y + h * 0.45f));
-            dl->PathLineTo(ImVec2(b.x, b.y));
-        } else {
-            dl->PathLineTo(a);
-            dl->PathLineTo(ImVec2(b.x, a.y));
-            dl->PathLineTo(ImVec2(b.x, a.y + h * 0.42f));
-            dl->PathBezierCubicCurveTo(ImVec2(b.x, b.y), ImVec2(a.x, b.y), ImVec2(a.x, a.y + h * 0.42f));
-        }
-    }
-    dl->PathStroke(wire, on ? 2.0f : 1.4f, ImDrawFlags_Closed);
-    (void)w;
-}
-
-void draw_shoulders(ImDrawList* dl, ImVec2 o, ImVec2 sz, int family, const bool* hot, const float* trig)
-{
-    const ImU32 wire = IM_COL32(220, 220, 226, 230);
-    auto X = [&](float u) { return o.x + u * sz.x; };
-    auto Y = [&](float v) { return o.y + v * sz.y; };
-    if (family == 4) {
-        /* DualSense top edge: swept shoulders, touchpad ridge, stacked L1/L2 and R1/R2. */
-        dl->AddBezierCubic(ImVec2(X(0.02f), Y(0.92f)), ImVec2(X(0.04f), Y(0.28f)), ImVec2(X(0.16f), Y(0.06f)),
-                           ImVec2(X(0.30f), Y(0.20f)), wire, 1.6f);
-        dl->AddBezierCubic(ImVec2(X(0.70f), Y(0.20f)), ImVec2(X(0.84f), Y(0.06f)), ImVec2(X(0.96f), Y(0.28f)),
-                           ImVec2(X(0.98f), Y(0.92f)), wire, 1.6f);
-        dl->AddBezierCubic(ImVec2(X(0.30f), Y(0.20f)), ImVec2(X(0.40f), Y(0.34f)), ImVec2(X(0.60f), Y(0.34f)),
-                           ImVec2(X(0.70f), Y(0.20f)), wire, 1.5f);
-        dl->AddBezierCubic(ImVec2(X(0.34f), Y(0.30f)), ImVec2(X(0.42f), Y(0.18f)), ImVec2(X(0.58f), Y(0.18f)),
-                           ImVec2(X(0.66f), Y(0.30f)), wire, 1.3f);
-        dl->AddCircle(ImVec2(X(0.22f), Y(0.30f)), sz.y * 0.045f, wire, 10, 1.1f);
-        dl->AddCircle(ImVec2(X(0.78f), Y(0.30f)), sz.y * 0.045f, wire, 10, 1.1f);
-        /* Face-on top edge: the left shoulder is R1 over R2, the right is L1 over L2. */
-        shoulder_pad(dl, ImVec2(X(0.07f), Y(0.36f)), ImVec2(X(0.27f), Y(0.58f)), true, hot[11], 0);
-        shoulder_pad(dl, ImVec2(X(0.08f), Y(0.60f)), ImVec2(X(0.26f), Y(0.94f)), false, hot[9], trig[1]);
-        shoulder_pad(dl, ImVec2(X(0.73f), Y(0.36f)), ImVec2(X(0.93f), Y(0.58f)), true, hot[10], 0);
-        shoulder_pad(dl, ImVec2(X(0.74f), Y(0.60f)), ImVec2(X(0.92f), Y(0.94f)), false, hot[8], trig[0]);
-        dl->AddLine(ImVec2(X(0.08f), Y(0.59f)), ImVec2(X(0.26f), Y(0.59f)), wire, 1.2f);
-        dl->AddLine(ImVec2(X(0.74f), Y(0.59f)), ImVec2(X(0.92f), Y(0.59f)), wire, 1.2f);
-        auto tag = [&](float u, float v, const char* text) {
-            const ImVec2 ts = ImGui::CalcTextSize(text);
-            dl->AddText(ImVec2(X(u) - ts.x * 0.5f, Y(v) - ts.y * 0.5f), IM_COL32(236, 236, 240, 230), text);
-        };
-        tag(0.17f, 0.47f, "R1");
-        tag(0.17f, 0.76f, "R2");
-        tag(0.83f, 0.47f, "L1");
-        tag(0.83f, 0.76f, "L2");
-        return;
-    }
-    auto pill = [&](float u0, float v0, float u1, float v1, bool on, float fill) {
-        const ImVec2 a(X(u0), Y(v0)), b(X(u1), Y(v1));
-        if (on || fill > 0.05f) {
-            const int alpha = (int)(50 + 140 * std::max(on ? 1.0f : 0.0f, fill));
-            dl->AddRectFilled(a, b, IM_COL32(222, 48, 62, alpha), (b.y - a.y) * 0.45f);
-        }
-        dl->AddRect(a, b, on ? kCrimson : wire, (b.y - a.y) * 0.45f, 0, on ? 2.0f : 1.4f);
-    };
-    dl->AddBezierCubic(ImVec2(X(0.04f), Y(0.72f)), ImVec2(X(0.10f), Y(0.18f)), ImVec2(X(0.22f), Y(0.08f)),
-                       ImVec2(X(0.34f), Y(0.22f)), wire, 1.5f);
-    dl->AddBezierCubic(ImVec2(X(0.66f), Y(0.22f)), ImVec2(X(0.78f), Y(0.08f)), ImVec2(X(0.90f), Y(0.18f)),
-                       ImVec2(X(0.96f), Y(0.72f)), wire, 1.5f);
-    dl->AddLine(ImVec2(X(0.34f), Y(0.22f)), ImVec2(X(0.66f), Y(0.22f)), wire, 1.5f);
-    pill(0.10f, 0.28f, 0.30f, 0.48f, hot[10], 0);
-    pill(0.12f, 0.54f, 0.28f, 0.86f, hot[8], trig[0]);
-    pill(0.70f, 0.28f, 0.90f, 0.48f, hot[11], 0);
-    pill(0.72f, 0.54f, 0.88f, 0.86f, hot[9], trig[1]);
-    dl->AddEllipse(ImVec2(X(0.50f), Y(0.58f)), ImVec2(sz.x * 0.035f, sz.y * 0.12f), wire, 0, 0, 1.4f);
-}
 
 void draw_stick(ImDrawList* dl, ImVec2 c, float socket, float cap_r, float x, float y, bool click)
 {
@@ -1172,7 +1145,7 @@ void draw_controller(const Fonts& fonts, float s)
     const float body_h = ImGui::GetContentRegionAvail().y;
     const float spacing = ImGui::GetStyle().ItemSpacing.y;
     const float frame_h = ImGui::GetFrameHeight();
-    float shoulder_h = g_family == 4 ? std::clamp(body_h * 0.28f, px(88.0f), px(168.0f)) : px(48);
+    float shoulder_h = std::clamp(body_h * 0.28f, px(88.0f), px(168.0f));
     const bool show_touch = inside && (g_family == 3 || g_family == 4);
     const bool show_reset = inside && g_edit;
     const int stack_n = (show_touch ? 1 : 0) + (show_reset ? 1 : 0);
@@ -1248,52 +1221,38 @@ void draw_controller(const Fonts& fonts, float s)
     ImGui::SetCursorScreenPos(after_dia);
     ImGui::Dummy(ImVec2(avail, stack_h));
 
-    if (g_family == 4) {
-        ensure_ps5_top();
+    ensure_pad_masks(g_family);
+    {
         float twid = img_size.x * 0.62f, thgt = shoulder_h;
-        if (g_ps5_top.w > 0 && g_ps5_top.h > 0) {
-            thgt = twid * (float)g_ps5_top.h / (float)g_ps5_top.w;
+        if (g_pad_top[g_family].w > 0 && g_pad_top[g_family].h > 0) {
+            thgt = twid * (float)g_pad_top[g_family].h / (float)g_pad_top[g_family].w;
             if (thgt > shoulder_h) {
                 thgt = shoulder_h;
-                twid = thgt * (float)g_ps5_top.w / (float)g_ps5_top.h;
+                twid = thgt * (float)g_pad_top[g_family].w / (float)g_pad_top[g_family].h;
             }
         }
         const ImVec2 top0(img_min.x + (img_size.x - twid) * 0.5f, shoulder_o.y + (shoulder_h - thgt) * 0.5f);
         const ImVec2 top1 = top0 + ImVec2(twid, thgt);
-        if (g_ps5_top.tex)
-            dl->AddImage(g_ps5_top.tex->GetTexRef(), top0, top1, ImVec2(1, 0), ImVec2(0, 1), IM_COL32(236, 236, 240, 255));
-        /* Mirrored: left is L2 over L1, right is R2 over R1. Source pads are the opposite side. */
-        const int src_of[4] = { 2, 3, 0, 1 };          /* L2, L1, R2, R1 */
-        const int ids[4] = { 8, 10, 9, 11 };
+        if (g_pad_top[g_family].tex)
+            dl->AddImage(g_pad_top[g_family].tex->GetTexRef(), top0, top1, ImVec2(0, 0), ImVec2(1, 1),
+                         IM_COL32(236, 236, 240, 255));
+        const int ids[4] = { 8, 10, 9, 11 };   /* L2, L1, R2, R1 */
         for (int i = 0; i < 4; i++) {
             float amount = hot[ids[i]] ? 1.0f : 0.0f;
             if (ids[i] == 8) amount = std::max(amount, live.trig[0]);
             if (ids[i] == 9) amount = std::max(amount, live.trig[1]);
-            if (amount <= 0.02f || !g_ps5_pad[src_of[i]].tex) continue;
-            dl->AddImage(g_ps5_pad[src_of[i]].tex->GetTexRef(), top0, top1, ImVec2(1, 0), ImVec2(0, 1),
-                         IM_COL32(222, 48, 62, (int)(80 + 150 * amount)));
+            draw_mask(dl, g_top_mask[g_family][i], top0, top1, amount);
         }
-    } else {
-        draw_shoulders(dl, ImVec2(img_min.x, shoulder_o.y), ImVec2(img_size.x, shoulder_h), g_family, hot, live.trig);
     }
 
     for (int id = 0; id < 16; id++) {
         if (id == 1 || id == 2 || id == 8 || id == 9 || id == 10 || id == 11) continue;
-        const Mark m = ctrl_mark(g_family, id);
-        ImVec2 at = mark_at(img_min, img_size, m);
-        float amount = hot[id] ? 1.0f : 0.0f;
-        if (g_family == 4 && (id == 0 || id == 3)) {
-            const float nudge = 2.0f * (img_size.x / 800.0f);
-            at.x += id == 0 ? -nudge : nudge;
-            const float ang = (id == 0 ? -11.0f : 11.0f) * 3.14159265f / 180.0f;
-            draw_tilted_pill(dl, at, m.hw * img_size.x, m.hh * img_size.y, ang, amount);
-            continue;
-        }
-        if (id >= 4 && id <= 7) draw_dpad_shield(dl, at, m.hw * img_size.x * 1.38f, id, amount);
-        else draw_glow(dl, at, m.hw * img_size.x, m.hh * img_size.y, id, amount);
-        if (id >= 12)
-            draw_face_mark(dl, at, m.hw * img_size.x * 0.92f, g_family, id,
-                           hot[id] ? kCrimson : IM_COL32(236, 236, 240, 240));
+        draw_mask(dl, g_front_mask[g_family][id], img_min, img_min + img_size, hot[id] ? 1.0f : 0.0f);
+    }
+    if ((g_family == 3 || g_family == 4) && inside && !g_edit) {
+        SDL_Gamepad* gp = pad0();
+        if (gp && SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_TOUCHPAD))
+            draw_mask(dl, g_touch_mask[g_family], img_min, img_min + img_size, 1.0f);
     }
     const float socket = img_size.x * kStickR[g_family];
     const float cap_r = img_size.x * kStickCap[g_family];
