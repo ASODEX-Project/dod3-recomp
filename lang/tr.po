@@ -168,6 +168,14 @@ msgid "Spanish translation: the Japanese voices' movies"
 msgstr "İspanyolca çeviri: Japonca seslendirmeli videolar"
 
 #: src/install/install.cpp
+msgid "Brazilian Portuguese translation: the game"
+msgstr "Brezilya Portekizcesi çevirisi: oyun"
+
+#: src/install/install.cpp
+msgid "Brazilian Portuguese translation: the DLC"
+msgstr "Brezilya Portekizcesi çevirisi: DLC"
+
+#: src/install/install.cpp
 msgid "Turkish translation: the game"
 msgstr "Türkçe çeviri: ana oyun"
 
@@ -2822,6 +2830,14 @@ msgid "Russian translation (off)"
 msgstr "Rusça çeviri (devre dışı)"
 
 #: src/ui/launcher.cpp
+msgid "Brazilian Portuguese translation"
+msgstr "Brezilya Portekizcesi çevirisi"
+
+#: src/ui/launcher.cpp
+msgid "Brazilian Portuguese translation (off)"
+msgstr "Brezilya Portekizcesi çevirisi (kapalı)"
+
+#: src/ui/launcher.cpp
 msgid "Turkish translation"
 msgstr "Türkçe çeviri"
 
@@ -3265,7 +3281,7 @@ msgctxt "heading"
 msgid "Update"
 msgstr "Güncelleme"
 
-#: src/ui/launcher.cpp
+#: src/ui/launcher.cpp src/ui/wizard.cpp
 msgid "Fan-made additions, installed beside your own game files."
 msgstr "Kendi oyun dosyalarınızın yanında kurulan hayran yapımı ek içerikler."
 
@@ -4700,6 +4716,14 @@ msgid "Story, mission text and menus"
 msgstr "Hikâye, görev metinleri ve menüler"
 
 #: src/ui/setup_shared.cpp
+msgid "Brazilian Portuguese Translation"
+msgstr "Brezilya Portekizcesi çevirisi"
+
+#: src/ui/setup_shared.cpp
+msgid "Use Add Files to install the Brazilian Portuguese translation archive (.zip)."
+msgstr "Brezilya Portekizcesi çeviri arşivini (.zip) yüklemek için Dosya Ekle seçeneğini kullanın."
+
+#: src/ui/setup_shared.cpp
 msgid "Canzah and Slow · prototype 0.707"
 msgstr "Canzah and Slow · prototype 0.707"
 
@@ -4904,10 +4928,6 @@ msgstr "Güncelleme paketi, UP0082-BLUS31197_00-DOD3PATCH0000000 (.pkg)."
 #: src/ui/wizard.cpp
 msgid "The DLC packages (.pkg) you own. No licence files are needed."
 msgstr "DLC paketleri (.pkg). Lisans dosyalarına gerek yok."
-
-#: src/ui/wizard.cpp
-msgid "Fan-made additions: the Spanish, Russian or Turkish translation, the DLC Undub, any other mod package."
-msgstr "Hayranların hazırladığı ek içerikler: İspanyolca, Rusça veya Türkçe çeviri, DLC Undub ve diğer mod paketleri."
 
 #: src/ui/wizard.cpp
 msgid "Keys"
@@ -5363,3 +5383,5 @@ msgstr "Uyarlama ve kurulu oyununuz, PlayStation 5 için tek bir klasörde."
 #~ msgstr "PS / Home / Circle: kapat"
 #~ msgid "L1 / R1, Q / E: switch tabs"
 #~ msgstr "L1 / R1, Q / E: sekmeleri değiştir"
+#~ msgid "Fan-made additions: the Spanish, Russian or Turkish translation, the DLC Undub, any other mod package."
+#~ msgstr "Hayranların hazırladığı ek içerikler: İspanyolca, Rusça veya Türkçe çeviri, DLC Undub ve diğer mod paketleri."
