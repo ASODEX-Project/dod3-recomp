@@ -1137,6 +1137,7 @@ set(_pad_touch
     ps4 DS4/pad_ps4_top_touchpad.png
     ps5 Dualsense/pad_ps5_touchpad.png)
 set(_pad_led
+    ps4 DS4/pad_ps4_top_touchpad_led.png
     ps5 Dualsense/pad_ps5_led.png)
 set(_pad_led_top
     ps4 DS4/pad_ps4_top_led.png

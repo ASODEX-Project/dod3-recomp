@@ -892,6 +892,7 @@ const unsigned char* pad_touch_png(int family, size_t* n)
 const unsigned char* pad_led_png(int family, size_t* n)
 {
     switch (family) {
+    case 3: *n = sizeof kPadPng_ps4_led; return kPadPng_ps4_led;
     case 4: *n = sizeof kPadPng_ps5_led; return kPadPng_ps5_led;
     default: *n = 0; return nullptr;
     }
@@ -1133,18 +1134,184 @@ bool load_layer(const unsigned char* png, size_t n, int expect_w, int expect_h, 
     return *w == expect_w && *h == expect_h;
 }
 
+void dilate_mask(std::vector<uint8_t>& fill, int w, int h, int radius)
+{
+    for (int r = 0; r < radius; r++) dilate_fill(fill, w, h);
+}
+
+/* Close 1px gaps, flood the exterior, and mark outline plus enclosed pixels.
+ * A cavity much larger than the other enclosed regions is left empty: that is
+ * the touchpad inside a lightbar ring, not the lightbar itself. */
+void fill_outline(const std::vector<uint8_t>& rgba, int w, int h, std::vector<uint8_t>& fill, bool keep_cavity)
+{
+    std::vector<uint8_t> wall((size_t)w * h, 0);
+    for (int i = 0; i < w * h; i++)
+        if (layer_lit(rgba, i)) wall[(size_t)i] = 1;
+    std::vector<uint8_t> exterior((size_t)w * h, 0);
+    std::vector<int> stack;
+    auto push_ext = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= w || y >= h) return;
+        const int i = y * w + x;
+        if (exterior[(size_t)i] || wall[(size_t)i]) return;
+        exterior[(size_t)i] = 1;
+        stack.push_back(i);
+    };
+    for (int x = 0; x < w; x++) {
+        push_ext(x, 0);
+        push_ext(x, h - 1);
+    }
+    for (int y = 0; y < h; y++) {
+        push_ext(0, y);
+        push_ext(w - 1, y);
+    }
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        const int x = i % w, y = i / w;
+        push_ext(x + 1, y);
+        push_ext(x - 1, y);
+        push_ext(x, y + 1);
+        push_ext(x, y - 1);
+    }
+    int outline_n = 0, enclosed_n = 0;
+    for (int i = 0; i < w * h; i++) {
+        if (wall[(size_t)i]) outline_n++;
+        else if (!exterior[(size_t)i]) enclosed_n++;
+    }
+    if (enclosed_n < outline_n) {
+        dilate_mask(wall, w, h, 2);
+        std::fill(exterior.begin(), exterior.end(), 0);
+        stack.clear();
+        for (int x = 0; x < w; x++) {
+            push_ext(x, 0);
+            push_ext(x, h - 1);
+        }
+        for (int y = 0; y < h; y++) {
+            push_ext(0, y);
+            push_ext(w - 1, y);
+        }
+        while (!stack.empty()) {
+            const int i = stack.back();
+            stack.pop_back();
+            const int x = i % w, y = i / w;
+            push_ext(x + 1, y);
+            push_ext(x - 1, y);
+            push_ext(x, y + 1);
+            push_ext(x, y - 1);
+        }
+    }
+
+    std::vector<int> comp((size_t)w * h, -1);
+    std::vector<int> area;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            const int start = y * w + x;
+            if (wall[(size_t)start] || exterior[(size_t)start] || comp[(size_t)start] >= 0) continue;
+            const int id = (int)area.size();
+            int n = 0;
+            stack.push_back(start);
+            comp[(size_t)start] = id;
+            while (!stack.empty()) {
+                const int i = stack.back();
+                stack.pop_back();
+                n++;
+                const int cx = i % w, cy = i / w;
+                const int nb[4] = { i + 1, i - 1, i + w, i - w };
+                const bool ok[4] = { cx + 1 < w, cx > 0, cy + 1 < h, cy > 0 };
+                for (int k = 0; k < 4; k++) {
+                    if (!ok[k] || wall[(size_t)nb[k]] || exterior[(size_t)nb[k]] || comp[(size_t)nb[k]] >= 0) continue;
+                    comp[(size_t)nb[k]] = id;
+                    stack.push_back(nb[k]);
+                }
+            }
+            area.push_back(n);
+        }
+    }
+
+    int cavity = -1;
+    if (keep_cavity && area.size() >= 2) {
+        int best = 0, second = 0;
+        for (int i = 0; i < (int)area.size(); i++) {
+            if (area[(size_t)i] > area[(size_t)best]) {
+                second = area[(size_t)best];
+                best = i;
+            } else if (i != best && area[(size_t)i] > second) {
+                second = area[(size_t)i];
+            }
+        }
+        if (area[(size_t)best] > second * 3) cavity = best;
+    }
+
+    fill.assign((size_t)w * h, 0);
+    int filled = 0;
+    for (int i = 0; i < w * h; i++) {
+        if (wall[(size_t)i]) fill[(size_t)i] = 1;
+        else if (!exterior[(size_t)i] && comp[(size_t)i] >= 0 && comp[(size_t)i] != cavity) fill[(size_t)i] = 1;
+        if (fill[(size_t)i]) filled++;
+    }
+    /* An open stroke never encloses an interior. Thicken it until it survives downscale. */
+    if (filled < 8000) dilate_mask(fill, w, h, 5);
+}
+
 void mask_from_layer_half(const std::vector<uint8_t>& rgba, int w, int h, bool right, PadTex& out)
 {
+    std::vector<uint8_t> solid;
+    fill_outline(rgba, w, h, solid, false);
     std::vector<uint8_t> fill((size_t)w * h, 0);
     const int mid = w / 2;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
             if (right ? x < mid : x >= mid) continue;
-            if (layer_lit(rgba, y * w + x)) fill[(size_t)y * w + x] = 1;
+            if (solid[(size_t)y * w + x]) fill[(size_t)y * w + x] = 1;
         }
     }
-    dilate_fill(fill, w, h);
+    dilate_mask(fill, w, h, 1);
     mask_from_fill(fill, w, h, out);
+}
+
+void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& out)
+{
+    std::vector<int> dist((size_t)w * h, 99);
+    std::vector<int> stack;
+    for (int i = 0; i < w * h; i++) {
+        if (!fill[(size_t)i]) continue;
+        dist[(size_t)i] = 0;
+        stack.push_back(i);
+    }
+    for (size_t s = 0; s < stack.size(); s++) {
+        const int i = stack[s];
+        if (dist[(size_t)i] >= 3) continue;
+        const int x = i % w, y = i / w;
+        const int nb[4] = { i + 1, i - 1, i + w, i - w };
+        const bool ok[4] = { x + 1 < w, x > 0, y + 1 < h, y > 0 };
+        for (int k = 0; k < 4; k++) {
+            if (!ok[k] || dist[(size_t)nb[k]] <= dist[(size_t)i] + 1) continue;
+            dist[(size_t)nb[k]] = dist[(size_t)i] + 1;
+            stack.push_back(nb[k]);
+        }
+    }
+    std::vector<uint8_t> tex((size_t)w * h * 4, 0);
+    for (int i = 0; i < w * h; i++) {
+        const int d = dist[(size_t)i];
+        if (d > 3) continue;
+        const uint8_t a = d == 0 ? 255 : d == 1 ? 190 : d == 2 ? 110 : 48;
+        tex[(size_t)i * 4 + 0] = 255;
+        tex[(size_t)i * 4 + 1] = 255;
+        tex[(size_t)i * 4 + 2] = 255;
+        tex[(size_t)i * 4 + 3] = a;
+    }
+    out.w = w;
+    out.h = h;
+    out.tex = art_texture(tex, w, h);
+    out.tried = true;
+}
+
+void texture_from_led_layer(const std::vector<uint8_t>& rgba, int w, int h, PadTex& out)
+{
+    std::vector<uint8_t> fill;
+    fill_outline(rgba, w, h, fill, true);
+    dilate_mask(fill, w, h, 2);
+    texture_from_glow(fill, w, h, out);
 }
 
 void touch_box_from_layer(const std::vector<uint8_t>& rgba, int w, int h, float* box)
@@ -1169,14 +1336,6 @@ void touch_box_from_layer(const std::vector<uint8_t>& rgba, int w, int h, float*
     box[1] = (float)y0;
     box[2] = (float)(x1 + 1);
     box[3] = (float)(y1 + 1);
-}
-
-void texture_from_layer(const std::vector<uint8_t>& rgba, int w, int h, PadTex& out)
-{
-    out.w = w;
-    out.h = h;
-    out.tex = art_texture(rgba, w, h);
-    out.tried = true;
 }
 
 void flip_rgba_h(std::vector<uint8_t>& rgba, int w, int h)
@@ -1232,7 +1391,7 @@ void ensure_pad_masks(int family)
         std::vector<uint8_t> led_rgba;
         int lw = 0, lh = 0;
         if (load_layer(pad_led_png(family, &led_n), led_n, fw, fh, &led_rgba, &lw, &lh))
-            texture_from_layer(led_rgba, lw, lh, g_led_front[family]);
+            texture_from_led_layer(led_rgba, lw, lh, g_led_front[family]);
     }
     size_t tn = 0;
     const unsigned char* top = pad_top_png(family, &tn);
@@ -1262,7 +1421,7 @@ void ensure_pad_masks(int family)
         int lw = 0, lh = 0;
         if (load_layer(pad_led_top_png(family, &led_n), led_n, tw, th, &led_rgba, &lw, &lh)) {
             flip_rgba_h(led_rgba, lw, lh);
-            texture_from_layer(led_rgba, lw, lh, g_led_top[family]);
+            texture_from_led_layer(led_rgba, lw, lh, g_led_top[family]);
         }
     }
     size_t fn = 0;
@@ -1821,7 +1980,7 @@ void draw_controller(const Fonts& fonts, float s)
         const ImVec2 uv0(tuv[0], tuv[1]), uv1(tuv[2], tuv[3]);
         if (g_pad_top[g_family].tex)
             dl->AddImage(g_pad_top[g_family].tex->GetTexRef(), top0, top1, uv0, uv1, IM_COL32(236, 236, 240, 255));
-        if (g_led_top[g_family].tex) {
+        if (g_led_top[g_family].tex && (g_lb_on || g_lb_picker)) {
             bool blink = false;
             g_lb_preview = lightbar_output(&blink);
             const LightRgb c = g_lb_preview;
@@ -1850,7 +2009,7 @@ void draw_controller(const Fonts& fonts, float s)
     if (g_pad_face[g_family].tex)
         dl->AddImage(g_pad_face[g_family].tex->GetTexRef(), img_min, img_min + img_size, front_uv0, front_uv1,
                      IM_COL32(236, 236, 240, 255));
-    if (g_led_front[g_family].tex) {
+    if (g_led_front[g_family].tex && (g_lb_on || g_lb_picker)) {
         bool blink = false;
         g_lb_preview = lightbar_output(&blink);
         const LightRgb c = g_lb_preview;
@@ -1989,6 +2148,14 @@ void draw_controller(const Fonts& fonts, float s)
                 dod3_setenv("DOD3_LIGHTBAR", g_lb_on ? "1" : "0", 1);
                 persist_ini("DOD3_LIGHTBAR", g_lb_on ? "1" : nullptr);
                 g_lb_sent = { -1, -1, -1 };
+                if (!g_lb_on) {
+                    SDL_Gamepad* pad = pad0();
+                    if (pad) {
+                        const SDL_GamepadType type = SDL_GetGamepadType(pad);
+                        if (type == SDL_GAMEPAD_TYPE_PS4 || type == SDL_GAMEPAD_TYPE_PS5)
+                            SDL_SetGamepadLED(pad, 0, 0, 255);
+                    }
+                }
             }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip("%s", tr("In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"));
