@@ -1482,9 +1482,11 @@ void led_fallback_front(const std::vector<uint8_t>& rgba, int w, int h, int fami
         }
     } else if (family == 4) {
         std::vector<uint8_t> band = pad;
-        dilate_mask(band, w, h, 10);
-        const int side = std::max(12, (x1 - x0) / 5);
-        for (int y = 0; y < h; y++) {
+        dilate_mask(band, w, h, 8);
+        const int side = std::max(10, (x1 - x0) / 6);
+        const int inset_y = std::max(10, (y1 - y0) / 5);
+        for (int y = y0 + inset_y; y <= y1 - inset_y; y++) {
+            if (y < 0 || y >= h) continue;
             for (int x = 0; x < w; x++) {
                 const size_t i = (size_t)y * w + x;
                 if (!band[i] || pad[i]) continue;
@@ -1495,7 +1497,7 @@ void led_fallback_front(const std::vector<uint8_t>& rgba, int w, int h, int fami
     int filled = 0;
     for (uint8_t v : fill) filled += v != 0;
     if (filled < 20) return;
-    dilate_mask(fill, w, h, 1);
+    if (family != 4) dilate_mask(fill, w, h, 1);
     texture_from_glow(fill, w, h, out, 2);
 }
 
@@ -1576,7 +1578,8 @@ void ensure_pad_masks(int family)
         size_t bn = 0;
         std::vector<uint8_t> brgba;
         int bw = 0, bh = 0;
-        const bool bumper_ok = load_layer(pad_bumper_png(family, &bn), bn, fw, fh, &brgba, &bw, &bh);
+        const unsigned char* bumper_png = pad_bumper_png(family, &bn);
+        const bool bumper_ok = bumper_png && bn && load_layer(bumper_png, bn, fw, fh, &brgba, &bw, &bh);
         if (bumper_ok) {
             mask_from_layer_half(brgba, bw, bh, false, g_front_mask[family][10]);
             mask_from_layer_half(brgba, bw, bh, true, g_front_mask[family][11]);
@@ -1593,12 +1596,14 @@ void ensure_pad_masks(int family)
         size_t touch_n = 0;
         std::vector<uint8_t> touch_rgba;
         int twid = 0, thgt = 0;
-        if (load_layer(pad_touch_png(family, &touch_n), touch_n, fw, fh, &touch_rgba, &twid, &thgt))
+        const unsigned char* touch_png = pad_touch_png(family, &touch_n);
+        if (touch_png && touch_n && load_layer(touch_png, touch_n, fw, fh, &touch_rgba, &twid, &thgt))
             touch_box_from_layer(touch_rgba, twid, thgt, g_touch_box[family]);
         size_t led_n = 0;
         std::vector<uint8_t> led_rgba;
         int lw = 0, lh = 0;
-        const bool led_front_ok = load_layer(pad_led_png(family, &led_n), led_n, fw, fh, &led_rgba, &lw, &lh);
+        const unsigned char* led_png = pad_led_png(family, &led_n);
+        const bool led_front_ok = led_png && led_n && load_layer(led_png, led_n, fw, fh, &led_rgba, &lw, &lh);
         if (led_front_ok)
             texture_from_led_layer(led_rgba, lw, lh, g_led_front[family], true, family);
         if ((family == 3 || family == 4) && !g_led_front[family].tex)
@@ -1632,7 +1637,8 @@ void ensure_pad_masks(int family)
         size_t led_n = 0;
         std::vector<uint8_t> led_rgba;
         int lw = 0, lh = 0;
-        const bool led_top_ok = load_layer(pad_led_top_png(family, &led_n), led_n, tw, th, &led_rgba, &lw, &lh);
+        const unsigned char* led_top_png = pad_led_top_png(family, &led_n);
+        const bool led_top_ok = led_top_png && led_n && load_layer(led_top_png, led_n, tw, th, &led_rgba, &lw, &lh);
         if (led_top_ok) {
             flip_rgba_h(led_rgba, lw, lh);
             texture_from_led_layer(led_rgba, lw, lh, g_led_top[family], false, family);
@@ -2993,11 +2999,13 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     float tabs_end = tabs_x;
     for (int i = 0; i < kTabs; i++)
         tabs_end += ImGui::CalcTextSize(tabs[i]).x + ImGui::GetStyle().FramePadding.x * 2.0f + px(4);
-    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
     if (ImGui::BeginTabBar("##hometabs")) {
         for (int i = 0; i < kTabs; i++) {
             ImGuiTabItemFlags fl = (g_tab_req == i) ? ImGuiTabItemFlags_SetSelected : 0;
-            if (ImGui::BeginTabItem(tabs[i], nullptr, fl)) {
+            ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+            const bool tab_open = ImGui::BeginTabItem(tabs[i], nullptr, fl);
+            ImGui::PopItemFlag();
+            if (tab_open) {
                 if (g_tab != i) {
                     if (g_edit) leave_edit(false);
                     g_nav = kNavTabs;
@@ -3062,7 +3070,6 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
         }
         ImGui::EndTabBar();
     }
-    ImGui::PopItemFlag();
     const ImVec2 tab_max(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - px(36), ImGui::GetCursorScreenPos().y);
     if (ImGui::IsMouseClicked(0)) {
         const ImVec2 m = ImGui::GetIO().MousePos;
