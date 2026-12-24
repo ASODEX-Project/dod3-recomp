@@ -1142,6 +1142,9 @@ set(_pad_led
 set(_pad_led_top
     ps4 DS4/pad_ps4_top_led.png
     ps5 Dualsense/pad_ps5_led_top.png)
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/gen")
+set(_pad_tmp "${CMAKE_BINARY_DIR}/gen/pad_sprites.h.tmp")
+file(WRITE "${_pad_tmp}" "/* Generated from src/res/{DS3,DS4,Dualsense,Xbox,Nintendo} by CMakeLists.txt. */\n")
 macro(_dod3_embed_pads _list _suffix)
     set(_i 0)
     list(LENGTH ${_list} _n)
@@ -1153,7 +1156,9 @@ macro(_dod3_embed_pads _list _suffix)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_png}")
         file(READ "${_png}" _hex HEX)
         string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _bytes "${_hex}")
-        string(APPEND _pad_h "static const unsigned char kPadPng_${_id}${_suffix}[] = {${_bytes}};\n")
+        file(APPEND "${_pad_tmp}" "static const unsigned char kPadPng_${_id}${_suffix}[] = {${_bytes}};\n")
+        unset(_hex)
+        unset(_bytes)
         math(EXPR _i "${_i}+2")
     endwhile()
 endmacro()
@@ -1164,7 +1169,7 @@ _dod3_embed_pads(_pad_bumper "_bumper")
 _dod3_embed_pads(_pad_touch "_touch")
 _dod3_embed_pads(_pad_led "_led")
 _dod3_embed_pads(_pad_led_top "_led_top")
-file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/gen/pad_sprites.h" CONTENT "${_pad_h}" @ONLY)
+file(COPY_FILE "${_pad_tmp}" "${CMAKE_BINARY_DIR}/gen/pad_sprites.h" ONLY_IF_DIFFERENT)
 
 # app.rc carries the icon and the version block, and needs a resource
 # compiler. Listing it as a source on a host that has none is not a link

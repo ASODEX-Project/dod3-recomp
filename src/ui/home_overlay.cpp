@@ -1170,10 +1170,20 @@ bool layer_lit(const std::vector<uint8_t>& src, int i)
 
 bool load_layer(const unsigned char* png, size_t n, int expect_w, int expect_h, std::vector<uint8_t>* rgba, int* w, int* h)
 {
-    if (!png || !n) return false;
+    if (!png || !n) {
+        std::fprintf(stderr, "[overlay] load_layer missing png n=%zu\n", n);
+        return false;
+    }
     std::vector<uint8_t> file(png, png + n);
-    if (!dod3setup::png_rgba(file, rgba, w, h) || *w <= 0 || *h <= 0) return false;
-    return *w == expect_w && *h == expect_h;
+    const bool ok = dod3setup::png_rgba(file, rgba, w, h) && *w > 0 && *h > 0;
+    if (!ok) {
+        std::fprintf(stderr, "[overlay] load_layer decode failed n=%zu ok=0 %dx%d\n", n, w ? *w : 0, h ? *h : 0);
+        return false;
+    }
+    if (*w != expect_w || *h != expect_h)
+        std::fprintf(stderr, "[overlay] load_layer size %dx%d differs from sprite %dx%d, drawing with normalized UVs\n",
+                     *w, *h, expect_w, expect_h);
+    return true;
 }
 
 void dilate_mask(std::vector<uint8_t>& fill, int w, int h, int radius)
@@ -1439,6 +1449,65 @@ void texture_from_led_layer(const std::vector<uint8_t>& rgba, int w, int h, PadT
     texture_from_glow(fill, w, h, out, front ? 2 : 3);
 }
 
+/* Used when a layer PNG does not decode. The front and top sprites already
+ * contain the lightbar outlines, so the glow can be built from those pixels. */
+void led_fallback_front(const std::vector<uint8_t>& rgba, int w, int h, int family, PadTex& out)
+{
+    std::vector<uint8_t> pad;
+    if (!flood_fill(rgba, w, h, (int)(kTouchSeed[family][0] * w), (int)(kTouchSeed[family][1] * h), pad)) return;
+    int x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (!pad[(size_t)y * w + x]) continue;
+            if (x < x0) x0 = x;
+            if (y < y0) y0 = y;
+            if (x > x1) x1 = x;
+            if (y > y1) y1 = y;
+        }
+    }
+    if (x1 < x0) return;
+    std::vector<uint8_t> fill((size_t)w * h, 0);
+    if (family == 3) {
+        const int band1 = y0 + std::max(8, (y1 - y0) / 4);
+        for (int y = y0; y <= band1 && y < h; y++) {
+            int lo = w, hi = -1, n = 0;
+            for (int x = x0 + 8; x <= x1 - 8; x++) {
+                if (!layer_lit(rgba, y * w + x)) continue;
+                if (x < lo) lo = x;
+                if (x > hi) hi = x;
+                n++;
+            }
+            if (n < (x1 - x0) / 3) continue;
+            for (int x = lo; x <= hi; x++) fill[(size_t)y * w + x] = 1;
+        }
+    } else if (family == 4) {
+        std::vector<uint8_t> band = pad;
+        dilate_mask(band, w, h, 10);
+        const int side = std::max(12, (x1 - x0) / 5);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                const size_t i = (size_t)y * w + x;
+                if (!band[i] || pad[i]) continue;
+                if (x <= x0 + side || x >= x1 - side) fill[i] = 1;
+            }
+        }
+    }
+    int filled = 0;
+    for (uint8_t v : fill) filled += v != 0;
+    if (filled < 20) return;
+    dilate_mask(fill, w, h, 1);
+    texture_from_glow(fill, w, h, out, 2);
+}
+
+void led_fallback_top(const std::vector<uint8_t>& rgba, int w, int h, int family, PadTex& out)
+{
+    const float seed_v = family == 3 ? 0.552f : 0.822f;
+    std::vector<uint8_t> fill;
+    if (!flood_fill(rgba, w, h, w / 2, (int)(seed_v * h), fill)) return;
+    dilate_mask(fill, w, h, 2);
+    texture_from_glow(fill, w, h, out, 3);
+}
+
 void touch_box_from_layer(const std::vector<uint8_t>& rgba, int w, int h, float* box)
 {
     int x0 = w, y0 = h, x1 = -1, y1 = -1;
@@ -1532,6 +1601,8 @@ void ensure_pad_masks(int family)
         const bool led_front_ok = load_layer(pad_led_png(family, &led_n), led_n, fw, fh, &led_rgba, &lw, &lh);
         if (led_front_ok)
             texture_from_led_layer(led_rgba, lw, lh, g_led_front[family], true, family);
+        if ((family == 3 || family == 4) && !g_led_front[family].tex)
+            led_fallback_front(rgba, fw, fh, family, g_led_front[family]);
         g_pad_log_bumper[family] = bumper_ok;
         g_pad_log_led_front[family] = led_front_ok;
     }
@@ -1566,6 +1637,8 @@ void ensure_pad_masks(int family)
             flip_rgba_h(led_rgba, lw, lh);
             texture_from_led_layer(led_rgba, lw, lh, g_led_top[family], false, family);
         }
+        if ((family == 3 || family == 4) && !g_led_top[family].tex)
+            led_fallback_top(trgba, tw, th, family, g_led_top[family]);
         g_pad_log_led_top[family] = led_top_ok;
     }
     size_t fn = 0;
@@ -1715,6 +1788,8 @@ bool g_lb_picker = false;
 bool g_lb_picker_open = false;
 bool g_lb_cancel = false;
 bool g_lb_hexpad = false;
+ImGuiID g_lb_circle_id[3] = {};
+ImGuiID g_lb_check_id = 0;
 float g_lb_h = 0, g_lb_s = 0, g_lb_v = 1;
 char g_lb_hex[8] = "#FFFFFF";
 int g_lb_pick = -1;
@@ -1946,6 +2021,7 @@ void draw_light_pill(ImDrawList* dl, float cx, float y, float pill_w, float pill
         ImGui::SetCursorScreenPos(ImVec2(at.x - rad, at.y - rad));
         ImGui::PushID(700 + i);
         const bool pressed = ImGui::InvisibleButton("##lbdot", ImVec2(rad * 2.0f, rad * 2.0f));
+        g_lb_circle_id[i] = ImGui::GetItemID();
         const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
         const bool focused = ImGui::IsItemFocused();
         const int dim = circles_on ? 255 : 90;
@@ -1980,9 +2056,27 @@ void draw_light_pill(ImDrawList* dl, float cx, float y, float pill_w, float pill
             }
         }
     }
+    g_lb_check_id = ImGui::GetItemID();
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", tr("In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"));
     focus_ring();
+    if (circles_on && !ImGui::IsPopupOpen("##lb_picker")) {
+        const ImGuiID focus = ImGui::GetFocusID();
+        ImGuiWindow* window = ImGui::GetCurrentWindow();
+        auto move_to = [&](ImGuiID id) {
+            if (!id) return;
+            ImGui::SetFocusID(id, window);
+            ImGui::NavMoveRequestCancel();
+        };
+        if (focus == g_lb_check_id && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp, false))
+            move_to(g_lb_circle_id[0]);
+        for (int i = 0; i < 3; i++) {
+            if (focus != g_lb_circle_id[i]) continue;
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false)) move_to(g_lb_circle_id[i > 0 ? i - 1 : 0]);
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false)) move_to(g_lb_circle_id[i < 2 ? i + 1 : 2]);
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown, false)) move_to(g_lb_check_id);
+        }
+    }
 }
 
 void draw_light_picker(float s)
@@ -2899,6 +2993,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     float tabs_end = tabs_x;
     for (int i = 0; i < kTabs; i++)
         tabs_end += ImGui::CalcTextSize(tabs[i]).x + ImGui::GetStyle().FramePadding.x * 2.0f + px(4);
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
     if (ImGui::BeginTabBar("##hometabs")) {
         for (int i = 0; i < kTabs; i++) {
             ImGuiTabItemFlags fl = (g_tab_req == i) ? ImGuiTabItemFlags_SetSelected : 0;
@@ -2967,6 +3062,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
         }
         ImGui::EndTabBar();
     }
+    ImGui::PopItemFlag();
     const ImVec2 tab_max(ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - px(36), ImGui::GetCursorScreenPos().y);
     if (ImGui::IsMouseClicked(0)) {
         const ImVec2 m = ImGui::GetIO().MousePos;
