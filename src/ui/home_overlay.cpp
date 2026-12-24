@@ -780,8 +780,9 @@ const Mark kMark[6][16] = {
     },
 };
 
-/* Top-view seeds: L2, L1, R2, R1. Extra seeds cover Xbox trigger shells and
- * the split wrap-around bumper bars. A zero seed is unused. */
+/* Top-view seeds after the loaded sprite is flipped horizontally: L2, L1, R2, R1.
+ * L* stay on the left half and R* stay on the right half. Extra seeds cover
+ * Xbox trigger shells and the split wrap-around bumper bars. A zero seed is unused. */
 const float kTopSeed[6][4][2] = {
     {},
     { { 0.2810f, 0.3830f }, { 0.3060f, 0.6400f }, { 0.7190f, 0.3830f }, { 0.6930f, 0.6400f } },
@@ -1021,22 +1022,24 @@ void make_button_mask_seeds(const std::vector<uint8_t>& src, int w, int h, const
     mask_from_fill(fill, w, h, out);
 }
 
-void clip_dpad_arms(const std::vector<uint8_t>& fill, int w, int h, float cx, float cy, float arm, PadTex* masks)
+/* Inclusive pixel bounds of one D-pad arm. The center square stays outside
+ * every arm: Up ends on the top edge of the Left/Right arms, Down ends on
+ * their bottom edge, Left ends on the left edge of the Up/Down arms, and
+ * Right ends on their right edge. */
+struct DpadArm { int x0, y0, x1, y1; };
+
+void clip_dpad_arms(const std::vector<uint8_t>& fill, int w, int h, const DpadArm* arms, PadTex* masks)
 {
     std::vector<uint8_t> part((size_t)w * h, 0);
     const int ids[4] = { 4, 5, 6, 7 };
     for (int a = 0; a < 4; a++) {
         std::fill(part.begin(), part.end(), 0);
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                if (!fill[(size_t)y * w + x]) continue;
-                const float dx = x - cx, dy = y - cy;
-                bool on = false;
-                if (a == 0) on = dy < -arm * 0.35f && std::fabs(dx) <= arm;
-                if (a == 1) on = dx > arm * 0.35f && std::fabs(dy) <= arm;
-                if (a == 2) on = dy > arm * 0.35f && std::fabs(dx) <= arm;
-                if (a == 3) on = dx < -arm * 0.35f && std::fabs(dy) <= arm;
-                if (on) part[(size_t)y * w + x] = 1;
+        const DpadArm& arm = arms[a];
+        for (int y = arm.y0; y <= arm.y1; y++) {
+            if (y < 0 || y >= h) continue;
+            for (int x = arm.x0; x <= arm.x1; x++) {
+                if (x < 0 || x >= w) continue;
+                if (fill[(size_t)y * w + x]) part[(size_t)y * w + x] = 1;
             }
         }
         mask_from_fill(part, w, h, masks[ids[a]]);
@@ -1048,7 +1051,15 @@ void make_switch_dpad_masks(const std::vector<uint8_t>& src, int w, int h, PadTe
     std::vector<uint8_t> fill;
     if (!flood_fill(src, w, h, (int)(0.3888f * w), (int)(0.5121f * h), fill)) return;
     dilate_fill(fill, w, h);
-    clip_dpad_arms(fill, w, h, 0.3888f * w, 0.5121f * h, 0.0185f * w, masks);
+    /* pad_switch.png inner corners: L/R top y=694, L/R bottom y=750,
+     * U/D left x=703, U/D right x=759. Center square is x=704..758, y=695..749. */
+    const DpadArm arms[4] = {
+        { 689, 613, 772, 694 }, /* Up */
+        { 759, 681, 839, 763 }, /* Right */
+        { 689, 750, 772, 832 }, /* Down */
+        { 621, 681, 703, 763 }, /* Left */
+    };
+    clip_dpad_arms(fill, w, h, arms, masks);
 }
 
 void make_xbox_dpad_masks(const std::vector<uint8_t>& src, int w, int h, PadTex* masks)
@@ -1056,7 +1067,30 @@ void make_xbox_dpad_masks(const std::vector<uint8_t>& src, int w, int h, PadTex*
     std::vector<uint8_t> fill;
     if (!flood_fill(src, w, h, (int)(0.3974f * w), (int)(0.5358f * h), fill)) return;
     dilate_fill(fill, w, h);
-    clip_dpad_arms(fill, w, h, 0.3974f * w, 0.5358f * h, 0.0200f * w, masks);
+    /* pad_xbox.png dish lines: L/R top y=722, L/R bottom y=789,
+     * U/D left x=715, U/D right x=782. Center square is x=716..781, y=723..788. */
+    const DpadArm arms[4] = {
+        { 712, 646, 785, 722 }, /* Up */
+        { 782, 719, 859, 792 }, /* Right */
+        { 712, 789, 785, 866 }, /* Down */
+        { 638, 719, 715, 792 }, /* Left */
+    };
+    clip_dpad_arms(fill, w, h, arms, masks);
+}
+
+void flip_rgba_h(std::vector<uint8_t>& rgba, int w, int h)
+{
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w / 2; x++) {
+            uint8_t* a = &rgba[((size_t)y * w + x) * 4];
+            uint8_t* b = &rgba[((size_t)y * w + (w - 1 - x)) * 4];
+            for (int c = 0; c < 4; c++) {
+                const uint8_t t = a[c];
+                a[c] = b[c];
+                b[c] = t;
+            }
+        }
+    }
 }
 
 void ensure_pad_masks(int family)
@@ -1088,6 +1122,10 @@ void ensure_pad_masks(int family)
     int tw = 0, th = 0;
     if (top && tn) tfile.assign(top, top + tn);
     if (!tfile.empty() && dod3setup::png_rgba(tfile, &trgba, &tw, &th) && tw > 0) {
+        /* Top sprites are authored mirrored versus the front view. Flip the
+         * pixels before the texture and the shoulder masks are built. Seeds
+         * stay on the rendered left/right sides, so L* still lights the left. */
+        flip_rgba_h(trgba, tw, th);
         g_pad_top[family].w = tw;
         g_pad_top[family].h = th;
         g_pad_top[family].tex = art_texture(trgba, tw, th);
