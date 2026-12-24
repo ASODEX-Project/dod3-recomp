@@ -1290,7 +1290,7 @@ void fill_outline(const std::vector<uint8_t>& rgba, int w, int h, std::vector<ui
     if (filled < 8000) dilate_mask(fill, w, h, 5);
 }
 
-void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& out);
+void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& out, int radius = 3);
 
 void mask_from_layer_half(const std::vector<uint8_t>& rgba, int w, int h, bool right, PadTex& out)
 {
@@ -1308,7 +1308,7 @@ void mask_from_layer_half(const std::vector<uint8_t>& rgba, int w, int h, bool r
     texture_from_glow(fill, w, h, out);
 }
 
-void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& out)
+void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& out, int radius)
 {
     std::vector<int> dist((size_t)w * h, 99);
     std::vector<int> stack;
@@ -1319,7 +1319,7 @@ void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& o
     }
     for (size_t s = 0; s < stack.size(); s++) {
         const int i = stack[s];
-        if (dist[(size_t)i] >= 3) continue;
+        if (dist[(size_t)i] >= radius) continue;
         const int x = i % w, y = i / w;
         const int nb[4] = { i + 1, i - 1, i + w, i - w };
         const bool ok[4] = { x + 1 < w, x > 0, y + 1 < h, y > 0 };
@@ -1332,7 +1332,7 @@ void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& o
     std::vector<uint8_t> tex((size_t)w * h * 4, 0);
     for (int i = 0; i < w * h; i++) {
         const int d = dist[(size_t)i];
-        if (d > 3) continue;
+        if (d > radius) continue;
         const uint8_t a = d == 0 ? 255 : d == 1 ? 190 : d == 2 ? 110 : 48;
         tex[(size_t)i * 4 + 0] = 255;
         tex[(size_t)i * 4 + 1] = 255;
@@ -1345,12 +1345,57 @@ void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& o
     out.tried = true;
 }
 
-void texture_from_led_layer(const std::vector<uint8_t>& rgba, int w, int h, PadTex& out)
+/* Front views only light the strips that glow on the controller. The DS4 V2
+ * front bar is the thin capsule inside the top of the touchpad. The DualSense
+ * front bars are the left and right strips; the top curve and the bottom edge
+ * of pad_ps5_led.png are the touchpad outline, not the light. */
+void trim_front_led(std::vector<uint8_t>& fill, const std::vector<uint8_t>& rgba, int w, int h, int family)
+{
+    if (family == 3) {
+        int x0 = w, y0 = h, x1 = -1, y1 = -1;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (!layer_lit(rgba, y * w + x)) continue;
+                if (x < x0) x0 = x;
+                if (y < y0) y0 = y;
+                if (x > x1) x1 = x;
+                if (y > y1) y1 = y;
+            }
+        }
+        if (x1 < x0) return;
+        const int inset = 26;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (x < x0 + inset || x > x1 - inset || y < y0 + inset || y > y1 - inset)
+                    fill[(size_t)y * w + x] = 0;
+            }
+        }
+        return;
+    }
+    if (family != 4) return;
+    const int side = 24;
+    for (int y = 0; y < h; y++) {
+        int lo = w, hi = -1;
+        for (int x = 0; x < w; x++) {
+            if (!fill[(size_t)y * w + x]) continue;
+            if (x < lo) lo = x;
+            if (x > hi) hi = x;
+        }
+        if (hi < lo) continue;
+        for (int x = 0; x < w; x++) {
+            if (x < lo || x > hi) continue;
+            if (x > lo + side && x < hi - side) fill[(size_t)y * w + x] = 0;
+        }
+    }
+}
+
+void texture_from_led_layer(const std::vector<uint8_t>& rgba, int w, int h, PadTex& out, bool front, int family)
 {
     std::vector<uint8_t> fill;
     fill_outline(rgba, w, h, fill, true);
-    dilate_mask(fill, w, h, 2);
-    texture_from_glow(fill, w, h, out);
+    if (front) trim_front_led(fill, rgba, w, h, family);
+    dilate_mask(fill, w, h, front ? 1 : 2);
+    texture_from_glow(fill, w, h, out, front ? 2 : 3);
 }
 
 void touch_box_from_layer(const std::vector<uint8_t>& rgba, int w, int h, float* box)
@@ -1439,7 +1484,7 @@ void ensure_pad_masks(int family)
         std::vector<uint8_t> led_rgba;
         int lw = 0, lh = 0;
         if (load_layer(pad_led_png(family, &led_n), led_n, fw, fh, &led_rgba, &lw, &lh))
-            texture_from_led_layer(led_rgba, lw, lh, g_led_front[family]);
+            texture_from_led_layer(led_rgba, lw, lh, g_led_front[family], true, family);
     }
     size_t tn = 0;
     const unsigned char* top = pad_top_png(family, &tn);
@@ -1469,7 +1514,7 @@ void ensure_pad_masks(int family)
         int lw = 0, lh = 0;
         if (load_layer(pad_led_top_png(family, &led_n), led_n, tw, th, &led_rgba, &lw, &lh)) {
             flip_rgba_h(led_rgba, lw, lh);
-            texture_from_led_layer(led_rgba, lw, lh, g_led_top[family]);
+            texture_from_led_layer(led_rgba, lw, lh, g_led_top[family], false, family);
         }
     }
     size_t fn = 0;
