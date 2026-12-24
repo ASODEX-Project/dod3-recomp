@@ -2232,6 +2232,10 @@ msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on m
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "Custom lightbar on"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Normal"
 msgstr ""
 
@@ -2244,8 +2248,20 @@ msgid "Intoner"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "Custom lightbar"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Blink on low HP"
 msgstr ""
+
+#: src/ui/home_overlay.cpp src/ui/overlay.cpp
+msgid "OK"
+msgstr "OK"
 
 #: src/ui/home_overlay.cpp
 msgid "Apply"
@@ -2297,14 +2313,6 @@ msgstr ""
 
 #: src/ui/home_overlay.cpp
 msgid "Empty"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "Custom lightbar"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"
 msgstr ""
 
 #: src/ui/home_overlay.cpp src/ui/launcher.cpp
@@ -3362,10 +3370,6 @@ msgstr[1] "Verificando {1} arquivos"
 #: src/ui/overlay.cpp
 msgid "Answered for you: {1}"
 msgstr "Respondido para você: {1}"
-
-#: src/ui/overlay.cpp
-msgid "OK"
-msgstr "OK"
 
 #: src/ui/overlay.cpp
 msgid "NOW"

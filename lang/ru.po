@@ -2246,6 +2246,10 @@ msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on m
 msgstr "Применяются сразу и сохраняются в dod3.ini. Если включить любой чит, эта сессия считается Casual."
 
 #: src/ui/home_overlay.cpp
+msgid "Custom lightbar on"
+msgstr "Включена своя подсветка"
+
+#: src/ui/home_overlay.cpp
 msgid "Normal"
 msgstr "Обычный"
 
@@ -2258,8 +2262,20 @@ msgid "Intoner"
 msgstr "Интонер"
 
 #: src/ui/home_overlay.cpp
+msgid "Custom lightbar"
+msgstr "Свой цвет подсветки"
+
+#: src/ui/home_overlay.cpp
+msgid "In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"
+msgstr "В игре: режим Интонера важнее низкого HP, низкий HP важнее обычного цвета. Если выключено, индикатор геймпада остается как есть"
+
+#: src/ui/home_overlay.cpp
 msgid "Blink on low HP"
 msgstr "Мигать при низком HP"
+
+#: src/ui/home_overlay.cpp src/ui/overlay.cpp
+msgid "OK"
+msgstr "ОК"
 
 #: src/ui/home_overlay.cpp
 msgid "Apply"
@@ -2312,14 +2328,6 @@ msgstr "Тачпад"
 #: src/ui/home_overlay.cpp
 msgid "Empty"
 msgstr "Пусто"
-
-#: src/ui/home_overlay.cpp
-msgid "Custom lightbar"
-msgstr "Свой цвет подсветки"
-
-#: src/ui/home_overlay.cpp
-msgid "In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"
-msgstr "В игре: режим Интонера важнее низкого HP, низкий HP важнее обычного цвета. Если выключено, индикатор геймпада остается как есть"
 
 #: src/ui/home_overlay.cpp src/ui/launcher.cpp
 msgid "Reset Controller"
@@ -3378,10 +3386,6 @@ msgstr[2] "Проверяются {1} файлов"
 #: src/ui/overlay.cpp
 msgid "Answered for you: {1}"
 msgstr "Ответ дан за вас: {1}"
-
-#: src/ui/overlay.cpp
-msgid "OK"
-msgstr "ОК"
 
 #: src/ui/overlay.cpp
 msgid "NOW"
