@@ -994,6 +994,35 @@ bool find_seed(const std::vector<uint8_t>& src, int w, int h, int* sx, int* sy)
     return false;
 }
 
+/* The diagram is drawn about 500 px wide, so a half-size mask matches the
+ * full sprite. Halving cuts the Direct3D 12 upload and VRAM of each mask by 4. */
+void halve_rgba(std::vector<uint8_t>& rgba, int& w, int& h)
+{
+    const int nw = std::max(1, w / 2);
+    const int nh = std::max(1, h / 2);
+    std::vector<uint8_t> out((size_t)nw * nh * 4);
+    for (int y = 0; y < nh; y++) {
+        for (int x = 0; x < nw; x++) {
+            int sum[4] = {};
+            int n = 0;
+            for (int dy = 0; dy < 2; dy++) {
+                for (int dx = 0; dx < 2; dx++) {
+                    const int sx = x * 2 + dx, sy = y * 2 + dy;
+                    if (sx >= w || sy >= h) continue;
+                    const size_t p = ((size_t)sy * w + sx) * 4;
+                    for (int c = 0; c < 4; c++) sum[c] += rgba[p + c];
+                    n++;
+                }
+            }
+            const size_t d = ((size_t)y * nw + x) * 4;
+            for (int c = 0; c < 4; c++) out[d + c] = (uint8_t)(sum[c] / std::max(1, n));
+        }
+    }
+    rgba.swap(out);
+    w = nw;
+    h = nh;
+}
+
 void mask_from_fill(const std::vector<uint8_t>& fill, int w, int h, PadTex& out)
 {
     std::vector<uint8_t> mask((size_t)w * h * 4, 0);
@@ -1004,6 +1033,7 @@ void mask_from_fill(const std::vector<uint8_t>& fill, int w, int h, PadTex& out)
         mask[(size_t)i * 4 + 2] = 255;
         mask[(size_t)i * 4 + 3] = 255;
     }
+    halve_rgba(mask, w, h);
     out.w = w;
     out.h = h;
     out.tex = art_texture(mask, w, h);
@@ -1349,6 +1379,7 @@ void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& o
         tex[(size_t)i * 4 + 2] = 255;
         tex[(size_t)i * 4 + 3] = a;
     }
+    halve_rgba(tex, w, h);
     out.w = w;
     out.h = h;
     out.tex = art_texture(tex, w, h);
@@ -1447,6 +1478,10 @@ void flip_rgba_h(std::vector<uint8_t>& rgba, int w, int h)
     }
 }
 
+bool g_pad_log_bumper[6] = {};
+bool g_pad_log_led_front[6] = {};
+bool g_pad_log_led_top[6] = {};
+
 void ensure_pad_masks(int family)
 {
     if (family < 1 || family > 5 || g_masks_ready[family]) return;
@@ -1472,7 +1507,8 @@ void ensure_pad_masks(int family)
         size_t bn = 0;
         std::vector<uint8_t> brgba;
         int bw = 0, bh = 0;
-        if (load_layer(pad_bumper_png(family, &bn), bn, fw, fh, &brgba, &bw, &bh)) {
+        const bool bumper_ok = load_layer(pad_bumper_png(family, &bn), bn, fw, fh, &brgba, &bw, &bh);
+        if (bumper_ok) {
             mask_from_layer_half(brgba, bw, bh, false, g_front_mask[family][10]);
             mask_from_layer_half(brgba, bw, bh, true, g_front_mask[family][11]);
         }
@@ -1493,8 +1529,11 @@ void ensure_pad_masks(int family)
         size_t led_n = 0;
         std::vector<uint8_t> led_rgba;
         int lw = 0, lh = 0;
-        if (load_layer(pad_led_png(family, &led_n), led_n, fw, fh, &led_rgba, &lw, &lh))
+        const bool led_front_ok = load_layer(pad_led_png(family, &led_n), led_n, fw, fh, &led_rgba, &lw, &lh);
+        if (led_front_ok)
             texture_from_led_layer(led_rgba, lw, lh, g_led_front[family], true, family);
+        g_pad_log_bumper[family] = bumper_ok;
+        g_pad_log_led_front[family] = led_front_ok;
     }
     size_t tn = 0;
     const unsigned char* top = pad_top_png(family, &tn);
@@ -1522,10 +1561,12 @@ void ensure_pad_masks(int family)
         size_t led_n = 0;
         std::vector<uint8_t> led_rgba;
         int lw = 0, lh = 0;
-        if (load_layer(pad_led_top_png(family, &led_n), led_n, tw, th, &led_rgba, &lw, &lh)) {
+        const bool led_top_ok = load_layer(pad_led_top_png(family, &led_n), led_n, tw, th, &led_rgba, &lw, &lh);
+        if (led_top_ok) {
             flip_rgba_h(led_rgba, lw, lh);
             texture_from_led_layer(led_rgba, lw, lh, g_led_top[family], false, family);
         }
+        g_pad_log_led_top[family] = led_top_ok;
     }
     size_t fn = 0;
     const unsigned char* face = pad_face_png(family, &fn);
@@ -1538,6 +1579,10 @@ void ensure_pad_masks(int family)
         g_pad_face[family].tex = art_texture(frgba, fw2, fh2);
         g_pad_face[family].tried = true;
     }
+    std::fprintf(stderr,
+                 "[overlay] pad masks family %d front %dx%d top %dx%d bumper %d led_front %d led_top %d tex front %p top %p\n",
+                 family, fw, fh, tw, th, g_pad_log_bumper[family] ? 1 : 0, g_pad_log_led_front[family] ? 1 : 0,
+                 g_pad_log_led_top[family] ? 1 : 0, (void*)g_led_front[family].tex, (void*)g_led_top[family].tex);
 }
 
 void draw_mask_uv(ImDrawList* dl, const PadTex& mask, ImVec2 a, ImVec2 b, ImVec2 uv0, ImVec2 uv1, float amount)
@@ -2173,10 +2218,6 @@ void draw_controller(const Fonts& fonts, float s)
     const ImVec2 after_dia = ImGui::GetCursorScreenPos();
 
     ensure_pad_masks(g_family);
-    if ((g_family == 3 || g_family == 4) && (!g_led_front[g_family].tex || !g_led_top[g_family].tex)) {
-        g_masks_ready[g_family] = false;
-        ensure_pad_masks(g_family);
-    }
     int tw = 0, th = 0;
     ImTextureData* tex = pad_texture(g_family, &tw, &th);
     const float* fuv = g_front_uv[g_family];
@@ -2291,13 +2332,6 @@ void draw_controller(const Fonts& fonts, float s)
     if (g_pad_face[g_family].tex)
         dl->AddImage(g_pad_face[g_family].tex->GetTexRef(), img_min, img_min + img_size, front_uv0, front_uv1,
                      IM_COL32(236, 236, 240, 255));
-    if (g_led_front[g_family].tex && (g_lb_on || g_lb_picker)) {
-        bool blink = false;
-        g_lb_preview = lightbar_output(&blink);
-        const LightRgb c = g_lb_preview;
-        dl->AddImage(g_led_front[g_family].tex->GetTexRef(), img_min, img_min + img_size, front_uv0, front_uv1,
-                     IM_COL32(c.r, c.g, c.b, 255));
-    }
     /* Front bumpers sit above the face art so the crimson highlight stays visible. */
     for (int id = 10; id <= 11; id++)
         draw_mask_uv(dl, g_front_mask[g_family][id], img_min, img_min + img_size, front_uv0, front_uv1,
