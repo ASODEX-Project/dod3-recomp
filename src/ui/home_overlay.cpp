@@ -39,6 +39,7 @@ extern "C" int rsx_vulkan_engine_cursor(float* x, float* y, unsigned* buttons);
 #include "ui/trophies.h"
 #include "util.h"
 
+#include "imgui_internal.h"
 #include "pad_sprites.h"
 
 #include <SDL3/SDL.h>
@@ -544,6 +545,7 @@ void leave_edit(bool keep)
     g_apply_ask = false;
     g_capture = -1;
     g_capture_touch = 0;
+    g_focus_tab = kController;
 }
 
 void request_tab(int tab)
@@ -563,7 +565,7 @@ void enter_category()
     g_confirm_hold = true;
     if (g_tab == kController) {
         g_nav = kNavGamepadActive;
-        g_focus_tab = -1;
+        g_focus_tab = kController;
         g_edit = false;
     } else {
         g_nav = kNavCategory;
@@ -1249,9 +1251,46 @@ void fill_outline(const std::vector<uint8_t>& rgba, int w, int h, std::vector<ui
         else if (!exterior[(size_t)i] && comp[(size_t)i] >= 0 && comp[(size_t)i] != cavity) fill[(size_t)i] = 1;
         if (fill[(size_t)i]) filled++;
     }
+    /* Touchpad grit on the DS4 LED layer is lit, so it becomes wall and would
+     * stay filled. Keep only fill that connects to the outside edge or to the
+     * lightbar band; specks sealed inside the cavity drop out. */
+    if (keep_cavity && cavity >= 0) {
+        std::vector<uint8_t> keep((size_t)w * h, 0);
+        stack.clear();
+        auto push_keep = [&](int i) {
+            if (i < 0 || i >= w * h || keep[(size_t)i] || !fill[(size_t)i]) return;
+            keep[(size_t)i] = 1;
+            stack.push_back(i);
+        };
+        for (int i = 0; i < w * h; i++) {
+            if (!fill[(size_t)i]) continue;
+            const int x = i % w, y = i / w;
+            const bool edge = x == 0 || y == 0 || x == w - 1 || y == h - 1;
+            const bool touches_out = edge || (x > 0 && exterior[(size_t)i - 1]) || (x + 1 < w && exterior[(size_t)i + 1]) ||
+                                     (y > 0 && exterior[(size_t)i - w]) || (y + 1 < h && exterior[(size_t)i + w]);
+            const bool band = !wall[(size_t)i] && comp[(size_t)i] >= 0 && comp[(size_t)i] != cavity;
+            if (touches_out || band) push_keep(i);
+        }
+        while (!stack.empty()) {
+            const int i = stack.back();
+            stack.pop_back();
+            const int x = i % w, y = i / w;
+            if (x + 1 < w) push_keep(i + 1);
+            if (x > 0) push_keep(i - 1);
+            if (y + 1 < h) push_keep(i + w);
+            if (y > 0) push_keep(i - w);
+        }
+        filled = 0;
+        for (int i = 0; i < w * h; i++) {
+            fill[(size_t)i] = keep[(size_t)i];
+            if (fill[(size_t)i]) filled++;
+        }
+    }
     /* An open stroke never encloses an interior. Thicken it until it survives downscale. */
     if (filled < 8000) dilate_mask(fill, w, h, 5);
 }
+
+void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& out);
 
 void mask_from_layer_half(const std::vector<uint8_t>& rgba, int w, int h, bool right, PadTex& out)
 {
@@ -1266,7 +1305,7 @@ void mask_from_layer_half(const std::vector<uint8_t>& rgba, int w, int h, bool r
         }
     }
     dilate_mask(fill, w, h, 1);
-    mask_from_fill(fill, w, h, out);
+    texture_from_glow(fill, w, h, out);
 }
 
 void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& out)
@@ -1381,6 +1420,15 @@ void ensure_pad_masks(int family)
         if (load_layer(pad_bumper_png(family, &bn), bn, fw, fh, &brgba, &bw, &bh)) {
             mask_from_layer_half(brgba, bw, bh, false, g_front_mask[family][10]);
             mask_from_layer_half(brgba, bw, bh, true, g_front_mask[family][11]);
+        }
+        /* The front sprite already encloses L1/R1. Use that fill if the layer mask was not built. */
+        if (!g_front_mask[family][10].tex) {
+            const Mark m = ctrl_mark(family, 10);
+            make_button_mask(rgba, fw, fh, m.u, m.v, g_front_mask[family][10]);
+        }
+        if (!g_front_mask[family][11].tex) {
+            const Mark m = ctrl_mark(family, 11);
+            make_button_mask(rgba, fw, fh, m.u, m.v, g_front_mask[family][11]);
         }
         size_t touch_n = 0;
         std::vector<uint8_t> touch_rgba;
@@ -1567,6 +1615,10 @@ bool g_lb_picker = false;
 bool g_lb_picker_open = false;
 bool g_lb_cancel = false;
 bool g_lb_hexpad = false;
+int g_lb_proxy = -1;
+bool g_lb_dot_ok = false;
+ImVec2 g_lb_dot[3] = {};
+float g_lb_dot_r = 0;
 float g_lb_h = 0, g_lb_s = 0, g_lb_v = 1;
 char g_lb_hex[8] = "#FFFFFF";
 int g_lb_pick = -1;
@@ -1792,12 +1844,17 @@ void draw_light_circles(ImDrawList* dl, ImVec2 img_min, ImVec2 img_size, const f
     const float gap = rad * 3.0f;
     const char* labels[3] = { tr("Normal"), tr("Low HP"), tr("Intoner") };
     const LightRgb cols[3] = { g_lb_static, g_lb_low, g_lb_intoner };
+    g_lb_dot_ok = true;
+    g_lb_dot_r = rad;
     for (int i = 0; i < 3; i++) {
         const ImVec2 at(center.x + (float)(i - 1) * gap, center.y);
+        g_lb_dot[i] = at;
         ImGui::SetCursorScreenPos(ImVec2(at.x - rad, at.y - rad));
         ImGui::PushID(700 + i);
         if (!inside) ImGui::BeginDisabled();
+        ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
         const bool pressed = ImGui::InvisibleButton("##lbdot", ImVec2(rad * 2.0f, rad * 2.0f));
+        ImGui::PopItemFlag();
         const bool hovered = ImGui::IsItemHovered();
         const bool focused = ImGui::IsItemFocused();
         if (!inside) ImGui::EndDisabled();
@@ -1843,8 +1900,35 @@ void draw_light_picker(float s)
         const float ry = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTY) / 32767.0f;
         if (std::hypot(rx, ry) > 0.18f) {
             const float dt = ImGui::GetIO().DeltaTime;
-            g_lb_s = std::clamp(g_lb_s + rx * 0.85f * dt, 0.0f, 1.0f);
-            g_lb_v = std::clamp(g_lb_v - ry * 0.85f * dt, 0.0f, 1.0f);
+            /* Same HueWheel triangle as ColorPicker4. Move in screen space so
+             * stick right stays right while the triangle turns with hue.
+             * SDL right-stick Y is positive downward, matching screen Y. */
+            const float sv = px(180);
+            const float bars = ImGui::GetFrameHeight();
+            const float wheel = std::max(8.0f, sv - bars - ImGui::GetStyle().ItemInnerSpacing.x);
+            const float wheel_r_outer = wheel * 0.50f;
+            const float wheel_r_inner = wheel_r_outer - wheel * 0.08f;
+            const float triangle_r = wheel_r_inner - (float)(int)(wheel * 0.027f);
+            const ImVec2 pa0(triangle_r, 0.0f);
+            const ImVec2 pb0(triangle_r * -0.5f, triangle_r * -0.866f);
+            const ImVec2 pc0(triangle_r * -0.5f, triangle_r * 0.866f);
+            const float ang = g_lb_h * 2.0f * 3.14159265f;
+            const float cs = std::cos(ang), sn = std::sin(ang);
+            const ImVec2 pa = ImRotate(pa0, cs, sn);
+            const ImVec2 pb = ImRotate(pb0, cs, sn);
+            const ImVec2 pc = ImRotate(pc0, cs, sn);
+            const float vv0 = 1.0f - std::clamp(g_lb_v, 0.0001f, 1.0f);
+            const float uu0 = std::clamp(g_lb_s, 0.0001f, 1.0f) * (1.0f - vv0);
+            const float ww0 = 1.0f - uu0 - vv0;
+            ImVec2 p(uu0 * pa.x + vv0 * pb.x + ww0 * pc.x, uu0 * pa.y + vv0 * pb.y + ww0 * pc.y);
+            const float speed = triangle_r * 1.35f;
+            p.x += rx * speed * dt;
+            p.y += ry * speed * dt;
+            if (!ImTriangleContainsPoint(pa, pb, pc, p)) p = ImTriangleClosestPoint(pa, pb, pc, p);
+            float uu = 0, vv = 0, ww = 0;
+            ImTriangleBarycentricCoords(pa, pb, pc, p, uu, vv, ww);
+            g_lb_v = std::clamp(1.0f - vv, 0.0001f, 1.0f);
+            g_lb_s = std::clamp(uu / g_lb_v, 0.0001f, 1.0f);
             lightbar_sync_rgb_from_hsv();
         }
     }
@@ -1971,6 +2055,7 @@ void draw_controller(const Fonts& fonts, float s)
                 chosen ? tr("Chosen in settings") : tr("Auto-detected"));
     if (inside) {
         ImGui::SameLine();
+        if (inside && !g_edit) take_focus(kController);
         if (ImGui::Button(g_edit ? tr("Done editing") : tr("Edit bindings"))) {
             if (g_edit) ask_apply();
             else begin_edit();
@@ -2000,7 +2085,8 @@ void draw_controller(const Fonts& fonts, float s)
     const bool show_touch = inside && (g_family == 3 || g_family == 4);
     const bool show_reset = inside && g_edit;
     const bool show_light = inside && (g_family == 3 || g_family == 4) && (g_edit || g_lb_on);
-    const int stack_n = (show_touch ? 1 : 0) + (show_light ? 1 : 0) + (show_reset ? 1 : 0);
+    const bool show_proxy = show_light && g_edit && g_lb_on;
+    const int stack_n = (show_touch ? 1 : 0) + (show_light ? 1 : 0) + (show_proxy ? 1 : 0) + (show_reset ? 1 : 0);
     const float stack_gap = px(8);
     const float stack_h = stack_n ? stack_n * frame_h + (stack_n - 1) * stack_gap + px(10) : 0.0f;
     const int dummies = stack_n ? 3 : 2;
@@ -2065,10 +2151,12 @@ void draw_controller(const Fonts& fonts, float s)
             if (inside && g_edit && i == 0 && id == kLeft[0]) take_focus(kController);
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, px(11));
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(8), px(4)));
+            if (!g_edit) ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
             if (ImGui::Button(label, ImVec2(chip_w, h)) && inside && g_edit) {
                 g_capture = id;
                 g_capture_ready = false;
             }
+            if (!g_edit) ImGui::PopItemFlag();
             if (live_pill) ImGui::PopStyleColor();
             if (lit) ImGui::PopStyleColor();
             ImGui::PopStyleVar(2);
@@ -2241,12 +2329,43 @@ void draw_controller(const Fonts& fonts, float s)
         float y = after_dia.y;
         if (y + stack_draw > content_bottom) y = content_bottom - stack_draw;
         if (y < area.y) y = area.y;
+        g_lb_proxy = -1;
+        g_lb_dot_ok = false;
         if (show_light)
             draw_light_circles(dl, img_min, img_size, fuv, front_u, front_v, tw, th, s, inside);
+        if (show_proxy) {
+            const float pw = px(34);
+            const float gap = px(10);
+            const float row_w = pw * 3.0f + gap * 2.0f;
+            ImGui::PushStyleColor(ImGuiCol_NavHighlight, ImVec4(0, 0, 0, 0));
+            ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
+            for (int i = 0; i < 3; i++) {
+                ImGui::SetCursorScreenPos(ImVec2(cx - row_w * 0.5f + (float)i * (pw + gap), y));
+                ImGui::PushID(760 + i);
+                const bool pressed = ImGui::InvisibleButton("##lbproxy", ImVec2(pw, btn_h));
+                if (ImGui::IsItemFocused()) g_lb_proxy = i;
+                if (pressed && inside) open_light_picker(i);
+                ImGui::PopID();
+            }
+            ImGui::PopStyleColor(2);
+            if (g_lb_proxy >= 0 && g_lb_dot_ok) {
+                const char* labels[3] = { tr("Normal"), tr("Low HP"), tr("Intoner") };
+                const ImVec2 at = g_lb_dot[g_lb_proxy];
+                dl->AddCircle(at, g_lb_dot_r + px(3), kCrimson, 24, 2.2f);
+                const ImVec2 ts = ImGui::CalcTextSize(labels[g_lb_proxy]);
+                dl->AddText(ImVec2(at.x - ts.x * 0.5f, at.y - g_lb_dot_r - ts.y - px(4)), IM_COL32(255, 236, 238, 255),
+                            labels[g_lb_proxy]);
+            }
+            y += btn_h + stack_gap;
+        }
         if (show_light) {
             const char* light = tr("Custom lightbar");
             const float lw = std::min(mid_w - px(12), std::max(px(200.0f), ImGui::CalcTextSize(light).x + px(46)));
             ImGui::SetCursorScreenPos(ImVec2(cx - lw * 0.5f, y));
+            if (!g_edit) {
+                ImGui::BeginDisabled();
+                ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+            }
             if (ImGui::Checkbox(light, &g_lb_on)) {
                 dod3_setenv("DOD3_LIGHTBAR", g_lb_on ? "1" : "0", 1);
                 persist_ini("DOD3_LIGHTBAR", g_lb_on ? "1" : nullptr);
@@ -2262,7 +2381,11 @@ void draw_controller(const Fonts& fonts, float s)
             }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip("%s", tr("In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"));
-            focus_ring();
+            if (g_edit) focus_ring();
+            if (!g_edit) {
+                ImGui::PopItemFlag();
+                ImGui::EndDisabled();
+            }
             y += btn_h + stack_gap;
         }
         if (show_touch) {
@@ -2273,13 +2396,19 @@ void draw_controller(const Fonts& fonts, float s)
             else snprintf(label, sizeof label, "%s: %s", tr("Touchpad"), dod3pad::label(g_family, dup));
             const float tw = std::min(mid_w - px(12), std::max(px(200.0f), ImGui::CalcTextSize(label).x + px(28)));
             ImGui::SetCursorScreenPos(ImVec2(cx - tw * 0.5f, y));
-            if (!g_edit) ImGui::BeginDisabled();
+            if (!g_edit) {
+                ImGui::BeginDisabled();
+                ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
+            }
             if (ImGui::Button(label, ImVec2(tw, 0)) && g_edit) {
                 g_capture_touch = 1;
                 g_capture_ready = false;
             }
             if (g_edit) focus_ring();
-            if (!g_edit) ImGui::EndDisabled();
+            if (!g_edit) {
+                ImGui::PopItemFlag();
+                ImGui::EndDisabled();
+            }
             y += btn_h + stack_gap;
         }
         if (show_reset) {
@@ -2468,9 +2597,7 @@ void dod3_home_overlay_begin_frame(const rsx_overlay_frame* f, ImGuiIO& io)
     const bool inside = g_nav == kNavCategory || g_nav == kNavGamepadActive;
     const bool modal = g_exit_ask || g_apply_ask;
     load_lightbar();
-    const bool light_nav = g_nav == kNavGamepadActive && (g_family == 3 || g_family == 4) && (g_edit || g_lb_on);
-    const bool feed_nav = g_lb_picker || (inside && g_capture < 0 && !g_confirm_hold && !modal &&
-                          (g_nav != kNavGamepadActive || g_edit || light_nav));
+    const bool feed_nav = g_lb_picker || (inside && g_capture < 0 && !g_confirm_hold && !modal);
     uint16_t nav_bits = (g_nav == kNavGamepadActive) ? pad_dpad() : b;
     if (feed_nav && !g_lb_picker) {
         if (SDL_Gamepad* gp = pad0()) {
