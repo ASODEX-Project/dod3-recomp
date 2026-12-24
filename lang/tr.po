@@ -2232,6 +2232,26 @@ msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on m
 msgstr "Hemen uygulanır ve dod3.ini dosyasına kaydedilir. Herhangi bir hileyi açmak bu oturumu Casual yapar."
 
 #: src/ui/home_overlay.cpp
+msgid "Custom lightbar"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Off leaves the controller lightbar as it is. In play, Intoner Mode color wins over low health, and low health wins over the normal color."
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Normal color"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Low health color"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Intoner Mode color"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Gamepad"
 msgstr ""
 

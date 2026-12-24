@@ -233,6 +233,53 @@ bool dod3_song_autoplay_enabled()
     return dod3_cheat_enabled("DOD3_SONG_AUTOPLAY");
 }
 
+bool dod3_player_vitals(Dod3PlayerVitals* out)
+{
+    if (!out) return false;
+    *out = {};
+#ifdef DOD3_FN_GAUGE_SET
+    if (!readable(DOD3_A_GWORLD, 4)) return false;
+    const uint32_t world = vm_read32(DOD3_A_GWORLD);
+    if (!world || !readable(world + 0x50, 4)) return false;
+    const uint32_t level = vm_read32(world + 0x50);
+    if (!level || !readable(level + 0x3C, 8)) return false;
+    const uint32_t actors = vm_read32(level + 0x3C);
+    const uint32_t count = vm_read32(level + 0x40);
+    if (!actors || count == 0 || count > 8192 || !readable(actors, count * 4)) return false;
+
+    uint32_t pawn = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t actor = vm_read32(actors + i * 4);
+        if (!actor || !readable(actor, 4)) continue;
+        if (vm_read32(actor) != DOD3_A_PLAYER_CONTROLLER_VTABLE) continue;
+        if (!readable(actor + DOD3_O_CONTROLLER_PAWN, 4)) continue;
+        const uint32_t held = vm_read32(actor + DOD3_O_CONTROLLER_PAWN);
+        if (player_pawn(held)) {
+            pawn = held;
+            break;
+        }
+    }
+    if (!pawn || !readable(pawn + kGaugeField[kHealth], 4) || !readable(pawn + 0x102D, 1)) return false;
+
+    const int hp = (int32_t)vm_read32(pawn + kGaugeField[kHealth]);
+    static uint32_t peak_pawn = 0;
+    static int peak_hp = 0;
+    if (pawn != peak_pawn) {
+        peak_pawn = pawn;
+        peak_hp = hp > 0 ? hp : 0;
+    }
+    if (hp > peak_hp) peak_hp = hp;
+
+    out->hp = hp;
+    out->hp_max = peak_hp;
+    out->intoner = vm_read8(pawn + 0x102D) == 1;
+    out->in_play = hp > 0 && peak_hp > 0;
+    return out->in_play;
+#else
+    return false;
+#endif
+}
+
 bool dod3_cheats_any()
 {
     return dod3_cheat_enabled("DOD3_CHEAT_HEALTH") || dod3_cheat_enabled("DOD3_CHEAT_INTONER") ||

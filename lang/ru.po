@@ -2246,6 +2246,26 @@ msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on m
 msgstr "Применяются сразу и сохраняются в dod3.ini. Если включить любой чит, эта сессия считается Casual."
 
 #: src/ui/home_overlay.cpp
+msgid "Custom lightbar"
+msgstr "Свой цвет подсветки"
+
+#: src/ui/home_overlay.cpp
+msgid "Off leaves the controller lightbar as it is. In play, Intoner Mode color wins over low health, and low health wins over the normal color."
+msgstr "Если выключено, подсветка геймпада остается как есть. В игре цвет режима Интонера важнее цвета низкого HP, а цвет низкого HP важнее обычного цвета."
+
+#: src/ui/home_overlay.cpp
+msgid "Normal color"
+msgstr "Обычный цвет"
+
+#: src/ui/home_overlay.cpp
+msgid "Low health color"
+msgstr "Цвет при низком HP"
+
+#: src/ui/home_overlay.cpp
+msgid "Intoner Mode color"
+msgstr "Цвет в режиме Интонера"
+
+#: src/ui/home_overlay.cpp
 msgid "Gamepad"
 msgstr "Геймпад"
 

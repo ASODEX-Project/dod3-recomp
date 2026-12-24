@@ -861,9 +861,50 @@ PadTex g_pad_face[6];
 PadTex g_front_mask[6][16];
 PadTex g_top_mask[6][4];
 PadTex g_touch_mask[6];
+PadTex g_led_front[6];
+PadTex g_led_top[6];
+float g_touch_box[6][4] = {}; /* x0, y0, x1, y1 of the touchpad layer, in sprite pixels */
 bool g_masks_ready[6] = {};
 float g_top_uv[6][4] = {};    /* u0, v0, u1, v1 of the visible top-view art */
 float g_front_uv[6][4] = {};  /* u0, v0, u1, v1 of the visible front-view art */
+
+const unsigned char* pad_bumper_png(int family, size_t* n)
+{
+    switch (family) {
+    case 1: *n = sizeof kPadPng_xbox_bumper; return kPadPng_xbox_bumper;
+    case 2: *n = sizeof kPadPng_ps3_bumper; return kPadPng_ps3_bumper;
+    case 3: *n = sizeof kPadPng_ps4_bumper; return kPadPng_ps4_bumper;
+    case 4: *n = sizeof kPadPng_ps5_bumper; return kPadPng_ps5_bumper;
+    case 5: *n = sizeof kPadPng_switch_bumper; return kPadPng_switch_bumper;
+    default: *n = 0; return nullptr;
+    }
+}
+
+const unsigned char* pad_touch_png(int family, size_t* n)
+{
+    switch (family) {
+    case 3: *n = sizeof kPadPng_ps4_touch; return kPadPng_ps4_touch;
+    case 4: *n = sizeof kPadPng_ps5_touch; return kPadPng_ps5_touch;
+    default: *n = 0; return nullptr;
+    }
+}
+
+const unsigned char* pad_led_png(int family, size_t* n)
+{
+    switch (family) {
+    case 4: *n = sizeof kPadPng_ps5_led; return kPadPng_ps5_led;
+    default: *n = 0; return nullptr;
+    }
+}
+
+const unsigned char* pad_led_top_png(int family, size_t* n)
+{
+    switch (family) {
+    case 3: *n = sizeof kPadPng_ps4_led_top; return kPadPng_ps4_led_top;
+    case 4: *n = sizeof kPadPng_ps5_led_top; return kPadPng_ps5_led_top;
+    default: *n = 0; return nullptr;
+    }
+}
 
 const unsigned char* pad_top_png(int family, size_t* n)
 {
@@ -1078,6 +1119,66 @@ void make_xbox_dpad_masks(const std::vector<uint8_t>& src, int w, int h, PadTex*
     clip_dpad_arms(fill, w, h, arms, masks);
 }
 
+bool layer_lit(const std::vector<uint8_t>& src, int i)
+{
+    const size_t p = (size_t)i * 4;
+    return src[p + 3] > 20 && !(src[p] <= 20 && src[p + 1] <= 20 && src[p + 2] <= 20);
+}
+
+bool load_layer(const unsigned char* png, size_t n, int expect_w, int expect_h, std::vector<uint8_t>* rgba, int* w, int* h)
+{
+    if (!png || !n) return false;
+    std::vector<uint8_t> file(png, png + n);
+    if (!dod3setup::png_rgba(file, rgba, w, h) || *w <= 0 || *h <= 0) return false;
+    return *w == expect_w && *h == expect_h;
+}
+
+void mask_from_layer_half(const std::vector<uint8_t>& rgba, int w, int h, bool right, PadTex& out)
+{
+    std::vector<uint8_t> fill((size_t)w * h, 0);
+    const int mid = w / 2;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (right ? x < mid : x >= mid) continue;
+            if (layer_lit(rgba, y * w + x)) fill[(size_t)y * w + x] = 1;
+        }
+    }
+    dilate_fill(fill, w, h);
+    mask_from_fill(fill, w, h, out);
+}
+
+void touch_box_from_layer(const std::vector<uint8_t>& rgba, int w, int h, float* box)
+{
+    int x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (!layer_lit(rgba, y * w + x)) continue;
+            if (x < x0) x0 = x;
+            if (y < y0) y0 = y;
+            if (x > x1) x1 = x;
+            if (y > y1) y1 = y;
+        }
+    }
+    if (x1 < x0) {
+        box[0] = box[1] = 0;
+        box[2] = (float)w;
+        box[3] = (float)h;
+        return;
+    }
+    box[0] = (float)x0;
+    box[1] = (float)y0;
+    box[2] = (float)(x1 + 1);
+    box[3] = (float)(y1 + 1);
+}
+
+void texture_from_layer(const std::vector<uint8_t>& rgba, int w, int h, PadTex& out)
+{
+    out.w = w;
+    out.h = h;
+    out.tex = art_texture(rgba, w, h);
+    out.tried = true;
+}
+
 void flip_rgba_h(std::vector<uint8_t>& rgba, int w, int h)
 {
     for (int y = 0; y < h; y++) {
@@ -1115,6 +1216,23 @@ void ensure_pad_masks(int family)
         if (family == 5) make_switch_dpad_masks(rgba, fw, fh, g_front_mask[family]);
         if (family == 3 || family == 4)
             make_button_mask(rgba, fw, fh, kTouchSeed[family][0], kTouchSeed[family][1], g_touch_mask[family]);
+        size_t bn = 0;
+        std::vector<uint8_t> brgba;
+        int bw = 0, bh = 0;
+        if (load_layer(pad_bumper_png(family, &bn), bn, fw, fh, &brgba, &bw, &bh)) {
+            mask_from_layer_half(brgba, bw, bh, false, g_front_mask[family][10]);
+            mask_from_layer_half(brgba, bw, bh, true, g_front_mask[family][11]);
+        }
+        size_t touch_n = 0;
+        std::vector<uint8_t> touch_rgba;
+        int twid = 0, thgt = 0;
+        if (load_layer(pad_touch_png(family, &touch_n), touch_n, fw, fh, &touch_rgba, &twid, &thgt))
+            touch_box_from_layer(touch_rgba, twid, thgt, g_touch_box[family]);
+        size_t led_n = 0;
+        std::vector<uint8_t> led_rgba;
+        int lw = 0, lh = 0;
+        if (load_layer(pad_led_png(family, &led_n), led_n, fw, fh, &led_rgba, &lw, &lh))
+            texture_from_layer(led_rgba, lw, lh, g_led_front[family]);
     }
     size_t tn = 0;
     const unsigned char* top = pad_top_png(family, &tn);
@@ -1138,6 +1256,13 @@ void ensure_pad_masks(int family)
                 kTopSeedC[family][i][0], kTopSeedC[family][i][1],
             };
             make_button_mask_seeds(trgba, tw, th, seeds, 3, g_top_mask[family][i]);
+        }
+        size_t led_n = 0;
+        std::vector<uint8_t> led_rgba;
+        int lw = 0, lh = 0;
+        if (load_layer(pad_led_top_png(family, &led_n), led_n, tw, th, &led_rgba, &lw, &lh)) {
+            flip_rgba_h(led_rgba, lw, lh);
+            texture_from_layer(led_rgba, lw, lh, g_led_top[family]);
         }
     }
     size_t fn = 0;
@@ -1268,6 +1393,115 @@ void draw_stick(ImDrawList* dl, ImVec2 c, float socket, float cap_r, float x, fl
     dl->AddCircle(cap, cr * 0.42f, IM_COL32(20, 20, 24, 160), 16, 1.2f);
 }
 
+struct LightRgb { int r, g, b; };
+
+LightRgb g_lb_static{ 0, 80, 255 };
+LightRgb g_lb_low{ 220, 32, 48 };
+LightRgb g_lb_intoner{ 255, 196, 64 };
+bool g_lb_on = false;
+bool g_lb_loaded = false;
+SDL_JoystickID g_lb_pad = 0;
+LightRgb g_lb_sent{ -1, -1, -1 };
+LightRgb g_lb_preview{ 0, 80, 255 };
+
+bool parse_rgb(const char* text, LightRgb* out)
+{
+    if (!text || !*text || !out) return false;
+    int r = 0, g = 0, b = 0;
+    if (sscanf(text, "%d,%d,%d", &r, &g, &b) != 3) return false;
+    out->r = std::clamp(r, 0, 255);
+    out->g = std::clamp(g, 0, 255);
+    out->b = std::clamp(b, 0, 255);
+    return true;
+}
+
+void format_rgb(const LightRgb& c, char* buf, size_t n)
+{
+    snprintf(buf, n, "%d,%d,%d", c.r, c.g, c.b);
+}
+
+void load_lightbar()
+{
+    if (g_lb_loaded) return;
+    g_lb_loaded = true;
+    const char* on = getenv("DOD3_LIGHTBAR");
+    g_lb_on = on && atoi(on) == 1;
+    parse_rgb(getenv("DOD3_LIGHTBAR_STATIC"), &g_lb_static);
+    parse_rgb(getenv("DOD3_LIGHTBAR_LOWHP"), &g_lb_low);
+    parse_rgb(getenv("DOD3_LIGHTBAR_INTONER"), &g_lb_intoner);
+}
+
+void save_lightbar_color(const char* key, const LightRgb& c)
+{
+    char buf[32];
+    format_rgb(c, buf, sizeof buf);
+    dod3_setenv(key, buf, 1);
+    persist_ini(key, buf);
+}
+
+LightRgb lightbar_wanted()
+{
+    load_lightbar();
+    Dod3PlayerVitals v{};
+    if (dod3_player_vitals(&v) && v.in_play) {
+        if (v.intoner) return g_lb_intoner;
+        if (v.hp > 0 && v.hp_max > 0 && v.hp * 4 <= v.hp_max) return g_lb_low;   /* 25% or less */
+    }
+    return g_lb_static;
+}
+
+void lightbar_tick()
+{
+    load_lightbar();
+    const LightRgb want = lightbar_wanted();
+    g_lb_preview = want;
+    SDL_Gamepad* g = pad0();
+    if (!g) {
+        g_lb_pad = 0;
+        return;
+    }
+    const SDL_GamepadType type = SDL_GetGamepadType(g);
+    if (type != SDL_GAMEPAD_TYPE_PS4 && type != SDL_GAMEPAD_TYPE_PS5) return;
+    if (!g_lb_on) return;
+    const SDL_JoystickID id = SDL_GetGamepadID(g);
+    if (id == g_lb_pad && want.r == g_lb_sent.r && want.g == g_lb_sent.g && want.b == g_lb_sent.b) return;
+    if (SDL_SetGamepadLED(g, (Uint8)want.r, (Uint8)want.g, (Uint8)want.b)) {
+        g_lb_pad = id;
+        g_lb_sent = want;
+    }
+}
+
+bool edit_light_color(const char* label, LightRgb* c, const char* key)
+{
+    float col[3] = { c->r / 255.0f, c->g / 255.0f, c->b / 255.0f };
+    if (!ImGui::ColorEdit3(label, col, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Uint8)) return false;
+    c->r = std::clamp((int)(col[0] * 255.0f + 0.5f), 0, 255);
+    c->g = std::clamp((int)(col[1] * 255.0f + 0.5f), 0, 255);
+    c->b = std::clamp((int)(col[2] * 255.0f + 0.5f), 0, 255);
+    save_lightbar_color(key, *c);
+    g_lb_sent = { -1, -1, -1 };
+    return true;
+}
+
+void draw_lightbar_controls()
+{
+    load_lightbar();
+    ImGui::Separator();
+    if (ImGui::Checkbox(tr("Custom lightbar"), &g_lb_on)) {
+        dod3_setenv("DOD3_LIGHTBAR", g_lb_on ? "1" : "0", 1);
+        persist_ini("DOD3_LIGHTBAR", g_lb_on ? "1" : nullptr);
+        g_lb_sent = { -1, -1, -1 };
+    }
+    focus_ring();
+    ImGui::TextWrapped("%s", tr("Off leaves the controller lightbar as it is. In play, Intoner Mode color wins over low health, and low health wins over the normal color."));
+    edit_light_color(tr("Normal color"), &g_lb_static, "DOD3_LIGHTBAR_STATIC");
+    focus_ring();
+    edit_light_color(tr("Low health color"), &g_lb_low, "DOD3_LIGHTBAR_LOWHP");
+    focus_ring();
+    edit_light_color(tr("Intoner Mode color"), &g_lb_intoner, "DOD3_LIGHTBAR_INTONER");
+    focus_ring();
+}
+
 void draw_controller(const Fonts& fonts, float s)
 {
     auto px = [s](float v) { return v * s; };
@@ -1311,6 +1545,7 @@ void draw_controller(const Fonts& fonts, float s)
     float shoulder_h = std::clamp(body_h * 0.28f, px(88.0f), px(168.0f));
     const bool show_touch = inside && (g_family == 3 || g_family == 4);
     const bool show_reset = inside && g_edit;
+    const bool show_light = g_family == 3 || g_family == 4;
     const int stack_n = (show_touch ? 1 : 0) + (show_reset ? 1 : 0);
     const float stack_gap = px(8);
     const float stack_h = stack_n ? stack_n * frame_h + (stack_n - 1) * stack_gap + px(10) : 0.0f;
@@ -1406,6 +1641,12 @@ void draw_controller(const Fonts& fonts, float s)
         const ImVec2 uv0(tuv[0], tuv[1]), uv1(tuv[2], tuv[3]);
         if (g_pad_top[g_family].tex)
             dl->AddImage(g_pad_top[g_family].tex->GetTexRef(), top0, top1, uv0, uv1, IM_COL32(236, 236, 240, 255));
+        if (g_led_top[g_family].tex) {
+            load_lightbar();
+            const LightRgb c = g_lb_preview;
+            dl->AddImage(g_led_top[g_family].tex->GetTexRef(), top0, top1, uv0, uv1,
+                         IM_COL32(c.r, c.g, c.b, 230));
+        }
         const int ids[4] = { 8, 10, 9, 11 };   /* L2, L1, R2, R1 */
         for (int i = 0; i < 4; i++) {
             float amount = hot[ids[i]] ? 1.0f : 0.0f;
@@ -1416,7 +1657,7 @@ void draw_controller(const Fonts& fonts, float s)
     }
 
     for (int id = 0; id < 16; id++) {
-        if (id == 1 || id == 2 || id == 8 || id == 9 || id == 10 || id == 11) continue;
+        if (id == 1 || id == 2 || id == 8 || id == 9) continue;
         draw_mask_uv(dl, g_front_mask[g_family][id], img_min, img_min + img_size, front_uv0, front_uv1,
                      hot[id] ? 1.0f : 0.0f);
     }
@@ -1428,6 +1669,36 @@ void draw_controller(const Fonts& fonts, float s)
     if (g_pad_face[g_family].tex)
         dl->AddImage(g_pad_face[g_family].tex->GetTexRef(), img_min, img_min + img_size, front_uv0, front_uv1,
                      IM_COL32(236, 236, 240, 255));
+    if (g_led_front[g_family].tex) {
+        load_lightbar();
+        const LightRgb c = g_lb_preview;
+        dl->AddImage(g_led_front[g_family].tex->GetTexRef(), img_min, img_min + img_size, front_uv0, front_uv1,
+                     IM_COL32(c.r, c.g, c.b, 230));
+    }
+    if ((g_family == 3 || g_family == 4) && inside && !g_edit) {
+        if (SDL_Gamepad* gp = pad0()) {
+            const int pads = SDL_GetNumGamepadTouchpads(gp);
+            for (int p = 0; p < pads; p++) {
+                const int fingers = SDL_GetNumGamepadTouchpadFingers(gp, p);
+                for (int f = 0; f < fingers && f < 2; f++) {
+                    bool down = false;
+                    float x = 0, y = 0, pressure = 0;
+                    if (!SDL_GetGamepadTouchpadFinger(gp, p, f, &down, &x, &y, &pressure) || !down) continue;
+                    const float* box = g_touch_box[g_family];
+                    if (box[2] <= box[0] || box[3] <= box[1] || tw <= 0 || th <= 0) continue;
+                    const float sx = box[0] + std::clamp(x, 0.0f, 1.0f) * (box[2] - box[0]);
+                    const float sy = box[1] + std::clamp(y, 0.0f, 1.0f) * (box[3] - box[1]);
+                    const float u = (sx / (float)tw - fuv[0]) / front_u;
+                    const float v = (sy / (float)th - fuv[1]) / front_v;
+                    const ImVec2 at(img_min.x + u * img_size.x, img_min.y + v * img_size.y);
+                    const float rad = std::max(3.0f, img_size.x * 0.012f);
+                    const int alpha = (int)(140 + 100 * std::clamp(pressure, 0.0f, 1.0f));
+                    dl->AddCircleFilled(at, rad, IM_COL32(255, 236, 238, alpha), 16);
+                    dl->AddCircle(at, rad, IM_COL32(222, 48, 62, 255), 16, 1.6f);
+                }
+            }
+        }
+    }
     const float socket = img_size.x * kStickR[g_family] / front_u;
     const float cap_r = img_size.x * kStickCap[g_family] / front_u;
     for (int id = 1; id <= 2; id++) {
@@ -1536,6 +1807,11 @@ void draw_controller(const Fonts& fonts, float s)
         ImGui::Dummy(ImVec2(0, 0));
     }
     if (!inside) ImGui::EndDisabled();
+    if (show_light) {
+        if (!inside) ImGui::BeginDisabled();
+        draw_lightbar_controls();
+        if (!inside) ImGui::EndDisabled();
+    }
     ImGui::PopFont();
 
     if ((g_capture >= 0 || g_capture_touch) && g_edit) {
@@ -1627,6 +1903,7 @@ float dod3_home_overlay_list_scroll()
 
 void dod3_home_overlay_poll()
 {
+    lightbar_tick();
     const bool guide = guide_held();
     const bool south = south_held();
     const bool combo = guide && south;
@@ -1926,9 +2203,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                 }
                 g_tab = i;
                 ImGui::PushFont(fonts.regular, px(15));
-                const ImGuiWindowFlags body_flags = (i == kController)
-                    ? ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse
-                    : 0;
+                const ImGuiWindowFlags body_flags = 0;
                 ImGui::BeginChild("##tabbody", ImVec2(0, -footer), ImGuiChildFlags_None, body_flags);
                 if (i == kStatus) {
                     if (g_focus_tab == kStatus) g_focus_tab = -1;
@@ -1963,7 +2238,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                 else if (i == kController) draw_controller(fonts, s);
                 else draw_actions(fonts, s);
                 if (g_nav == kNavTabs && !g_exit_ask && ImGui::IsMouseClicked(0) && ImGui::IsWindowHovered()) enter_category();
-                if (i != kAchievements && i != kController && g_list_scroll != 0.0f && ImGui::GetScrollMaxY() > 0)
+                if (i != kAchievements && g_list_scroll != 0.0f && ImGui::GetScrollMaxY() > 0)
                     ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() + g_list_scroll, 0.0f, ImGui::GetScrollMaxY()));
                 ImGui::EndChild();
                 ImGui::PushFont(fonts.regular, px(13));

@@ -1125,6 +1125,22 @@ set(_pad_face
     ps3 DS3/pad_ps3_Triangle_Square_Circle_Cross.png
     xbox Xbox/pad_xbox_Y_X_A_B.png
     switch Nintendo/pad_switch_X_Y_B_A.png)
+set(_pad_bumper
+    ps5 Dualsense/pad_ps5_L1_R1_pad.png
+    ps4 DS4/pad_ps4_L1_R1_pad.png
+    ps3 DS3/pad_ps3_L1_R1_pad.png
+    xbox Xbox/pad_xbox_LB_RB_pad.png
+    switch Nintendo/pad_switch_L_R_pad.png)
+# DS4 has no pad_ps4_touchpad.png; pad_ps4_top_touchpad.png is the front
+# touchpad layer and matches pad_ps4.png.
+set(_pad_touch
+    ps4 DS4/pad_ps4_top_touchpad.png
+    ps5 Dualsense/pad_ps5_touchpad.png)
+set(_pad_led
+    ps5 Dualsense/pad_ps5_led.png)
+set(_pad_led_top
+    ps4 DS4/pad_ps4_top_led.png
+    ps5 Dualsense/pad_ps5_led_top.png)
 macro(_dod3_embed_pads _list _suffix)
     set(_i 0)
     list(LENGTH ${_list} _n)
@@ -1143,6 +1159,10 @@ endmacro()
 _dod3_embed_pads(_pad_front "")
 _dod3_embed_pads(_pad_top "_top")
 _dod3_embed_pads(_pad_face "_face")
+_dod3_embed_pads(_pad_bumper "_bumper")
+_dod3_embed_pads(_pad_touch "_touch")
+_dod3_embed_pads(_pad_led "_led")
+_dod3_embed_pads(_pad_led_top "_led_top")
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/gen/pad_sprites.h" CONTENT "${_pad_h}" @ONLY)
 
 # app.rc carries the icon and the version block, and needs a resource
