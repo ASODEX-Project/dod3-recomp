@@ -1899,7 +1899,7 @@ msgstr "Paket"
 msgid "The file picker could not be opened"
 msgstr "Seçim penceresi açılamadı"
 
-#: src/ui/device_setup.cpp src/ui/launcher.cpp src/ui/wizard.cpp
+#: src/ui/device_setup.cpp src/ui/home_overlay.cpp src/ui/launcher.cpp src/ui/wizard.cpp
 msgid "Cancel"
 msgstr "İptal"
 
@@ -2232,10 +2232,6 @@ msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on m
 msgstr "Hemen uygulanır ve dod3.ini dosyasına kaydedilir. Herhangi bir hileyi açmak bu oturumu Casual yapar."
 
 #: src/ui/home_overlay.cpp
-msgid "Custom lightbar"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
 msgid "Normal"
 msgstr ""
 
@@ -2248,7 +2244,11 @@ msgid "Intoner"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"
+msgid "Blink on low HP"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Apply"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
@@ -2297,6 +2297,14 @@ msgstr ""
 
 #: src/ui/home_overlay.cpp
 msgid "Empty"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Custom lightbar"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"
 msgstr ""
 
 #: src/ui/home_overlay.cpp src/ui/launcher.cpp
