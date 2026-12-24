@@ -729,70 +729,82 @@ struct Mark { float u, v, hw, hh; };
 const Mark kMark[6][16] = {
     {},
     {   /* Xbox */
-        { 0.418f, 0.303f, 0.028f, 0.040f }, { 0.239f, 0.302f, 0.055f, 0.055f },
-        { 0.631f, 0.524f, 0.055f, 0.055f }, { 0.574f, 0.303f, 0.026f, 0.040f },
-        { 0.367f, 0.445f, 0.028f, 0.028f }, { 0.400f, 0.533f, 0.028f, 0.028f },
-        { 0.367f, 0.625f, 0.028f, 0.028f }, { 0.335f, 0.533f, 0.028f, 0.028f },
-        { 0.255f, 0.038f, 0.055f, 0.022f }, { 0.745f, 0.038f, 0.055f, 0.022f },
-        { 0.230f, 0.098f, 0.062f, 0.020f }, { 0.770f, 0.098f, 0.062f, 0.020f },
-        { 0.759f, 0.204f, 0.033f, 0.033f }, { 0.828f, 0.305f, 0.033f, 0.033f },
-        { 0.759f, 0.406f, 0.033f, 0.033f }, { 0.690f, 0.305f, 0.033f, 0.033f },
+        { 0.4431f, 0.3740f, 0.016f, 0.020f }, { 0.3013f, 0.3733f, 0.055f, 0.055f },
+        { 0.5994f, 0.5295f, 0.055f, 0.055f }, { 0.5563f, 0.3740f, 0.016f, 0.020f },
+        { 0.3974f, 0.5000f, 0.022f, 0.022f }, { 0.4300f, 0.5358f, 0.022f, 0.022f },
+        { 0.3974f, 0.5720f, 0.022f, 0.022f }, { 0.3660f, 0.5358f, 0.022f, 0.022f },
+        { 0.3023f, 0.2016f, 0.070f, 0.028f }, { 0.6966f, 0.2016f, 0.070f, 0.028f },
+        { 0.3023f, 0.2016f, 0.070f, 0.028f }, { 0.6966f, 0.2016f, 0.070f, 0.028f },
+        { 0.6971f, 0.3045f, 0.024f, 0.024f }, { 0.7497f, 0.3754f, 0.024f, 0.024f },
+        { 0.6971f, 0.4464f, 0.024f, 0.024f }, { 0.6445f, 0.3754f, 0.024f, 0.024f },
     },
     {   /* PS3 */
-        { 0.411f, 0.343f, 0.028f, 0.028f }, { 0.354f, 0.553f, 0.062f, 0.062f },
-        { 0.645f, 0.553f, 0.062f, 0.062f }, { 0.584f, 0.344f, 0.028f, 0.028f },
-        { 0.213f, 0.268f, 0.028f, 0.028f }, { 0.262f, 0.344f, 0.028f, 0.028f },
-        { 0.213f, 0.419f, 0.028f, 0.028f }, { 0.164f, 0.344f, 0.028f, 0.028f },
-        { 0.215f, 0.040f, 0.050f, 0.024f }, { 0.785f, 0.040f, 0.050f, 0.024f },
-        { 0.220f, 0.118f, 0.060f, 0.022f }, { 0.780f, 0.118f, 0.060f, 0.022f },
-        { 0.786f, 0.230f, 0.034f, 0.034f }, { 0.861f, 0.344f, 0.034f, 0.034f },
-        { 0.786f, 0.457f, 0.034f, 0.034f }, { 0.712f, 0.343f, 0.034f, 0.034f },
+        { 0.4314f, 0.3957f, 0.018f, 0.014f }, { 0.3883f, 0.5355f, 0.053f, 0.053f },
+        { 0.6112f, 0.5355f, 0.053f, 0.053f }, { 0.5644f, 0.3957f, 0.018f, 0.014f },
+        { 0.2798f, 0.3447f, 0.020f, 0.028f }, { 0.3176f, 0.3957f, 0.022f, 0.024f },
+        { 0.2793f, 0.4461f, 0.020f, 0.028f }, { 0.2420f, 0.3957f, 0.022f, 0.024f },
+        { 0.2809f, 0.1858f, 0.040f, 0.010f }, { 0.7186f, 0.1858f, 0.040f, 0.010f },
+        { 0.2793f, 0.2241f, 0.060f, 0.036f }, { 0.7202f, 0.2241f, 0.060f, 0.036f },
+        { 0.7197f, 0.3191f, 0.024f, 0.024f }, { 0.7771f, 0.3957f, 0.024f, 0.024f },
+        { 0.7197f, 0.4716f, 0.024f, 0.024f }, { 0.6622f, 0.3957f, 0.024f, 0.024f },
     },
     {   /* PS4 */
-        { 0.300f, 0.143f, 0.014f, 0.034f }, { 0.343f, 0.509f, 0.068f, 0.068f },
-        { 0.656f, 0.509f, 0.068f, 0.068f }, { 0.699f, 0.143f, 0.014f, 0.034f },
-        { 0.196f, 0.222f, 0.028f, 0.028f }, { 0.245f, 0.299f, 0.028f, 0.028f },
-        { 0.196f, 0.375f, 0.028f, 0.028f }, { 0.146f, 0.299f, 0.028f, 0.028f },
-        { 0.200f, 0.032f, 0.050f, 0.018f }, { 0.800f, 0.032f, 0.050f, 0.018f },
-        { 0.198f, 0.078f, 0.062f, 0.018f }, { 0.802f, 0.078f, 0.062f, 0.018f },
-        { 0.803f, 0.190f, 0.034f, 0.034f }, { 0.873f, 0.298f, 0.034f, 0.034f },
-        { 0.803f, 0.407f, 0.034f, 0.034f }, { 0.734f, 0.298f, 0.034f, 0.034f },
+        { 0.3486f, 0.2782f, 0.012f, 0.026f }, { 0.3810f, 0.5174f, 0.064f, 0.064f },
+        { 0.6180f, 0.5174f, 0.064f, 0.064f }, { 0.6509f, 0.2782f, 0.012f, 0.026f },
+        { 0.2699f, 0.3293f, 0.020f, 0.030f }, { 0.3077f, 0.3797f, 0.024f, 0.024f },
+        { 0.2694f, 0.4308f, 0.020f, 0.030f }, { 0.2317f, 0.3797f, 0.024f, 0.024f },
+        { 0.2726f, 0.2016f, 0.028f, 0.008f }, { 0.7274f, 0.2016f, 0.028f, 0.008f },
+        { 0.2763f, 0.2115f, 0.044f, 0.012f }, { 0.7232f, 0.2115f, 0.044f, 0.012f },
+        { 0.7295f, 0.3087f, 0.023f, 0.023f }, { 0.7821f, 0.3797f, 0.023f, 0.023f },
+        { 0.7295f, 0.4507f, 0.023f, 0.023f }, { 0.6769f, 0.3797f, 0.023f, 0.023f },
     },
     {   /* PS5 */
-        { 0.270f, 0.133f, 0.012f, 0.033f }, { 0.342f, 0.488f, 0.072f, 0.072f },
-        { 0.657f, 0.488f, 0.072f, 0.072f }, { 0.729f, 0.133f, 0.012f, 0.033f },
-        { 0.193f, 0.209f, 0.026f, 0.026f }, { 0.244f, 0.285f, 0.026f, 0.026f },
-        { 0.193f, 0.361f, 0.026f, 0.026f }, { 0.142f, 0.285f, 0.026f, 0.026f },
-        { 0.200f, 0.030f, 0.0475f, 0.015f }, { 0.800f, 0.030f, 0.0475f, 0.015f },
-        { 0.195f, 0.062f, 0.0625f, 0.016f }, { 0.805f, 0.062f, 0.0625f, 0.016f },
-        { 0.804f, 0.180f, 0.033f, 0.033f }, { 0.874f, 0.285f, 0.033f, 0.033f },
-        { 0.804f, 0.390f, 0.033f, 0.033f }, { 0.735f, 0.285f, 0.033f, 0.033f },
+        { 0.3261f, 0.2773f, 0.012f, 0.022f }, { 0.3809f, 0.5170f, 0.055f, 0.055f },
+        { 0.6181f, 0.5170f, 0.055f, 0.055f }, { 0.6729f, 0.2773f, 0.012f, 0.022f },
+        { 0.2686f, 0.3284f, 0.020f, 0.028f }, { 0.3074f, 0.3801f, 0.022f, 0.022f },
+        { 0.2686f, 0.4319f, 0.020f, 0.028f }, { 0.2298f, 0.3801f, 0.022f, 0.022f },
+        { 0.2676f, 0.2085f, 0.044f, 0.014f }, { 0.7324f, 0.2085f, 0.044f, 0.014f },
+        { 0.2691f, 0.2199f, 0.048f, 0.018f }, { 0.7298f, 0.2199f, 0.048f, 0.018f },
+        { 0.7293f, 0.3085f, 0.022f, 0.022f }, { 0.7824f, 0.3801f, 0.022f, 0.022f },
+        { 0.7293f, 0.4511f, 0.022f, 0.022f }, { 0.6771f, 0.3801f, 0.022f, 0.022f },
     },
     {   /* Switch */
-        { 0.375f, 0.202f, 0.028f, 0.028f }, { 0.228f, 0.307f, 0.060f, 0.060f },
-        { 0.634f, 0.500f, 0.060f, 0.060f }, { 0.625f, 0.202f, 0.024f, 0.024f },
-        { 0.349f, 0.450f, 0.026f, 0.026f }, { 0.400f, 0.501f, 0.026f, 0.026f },
-        { 0.349f, 0.555f, 0.026f, 0.026f }, { 0.300f, 0.501f, 0.026f, 0.026f },
-        { 0.250f, 0.036f, 0.055f, 0.020f }, { 0.750f, 0.036f, 0.055f, 0.020f },
-        { 0.220f, 0.092f, 0.064f, 0.018f }, { 0.780f, 0.092f, 0.064f, 0.018f },
-        { 0.768f, 0.209f, 0.034f, 0.034f }, { 0.839f, 0.307f, 0.034f, 0.034f },
-        { 0.768f, 0.406f, 0.034f, 0.034f }, { 0.697f, 0.307f, 0.034f, 0.034f },
+        { 0.4090f, 0.3043f, 0.016f, 0.016f }, { 0.2995f, 0.3759f, 0.065f, 0.065f },
+        { 0.5979f, 0.5113f, 0.065f, 0.065f }, { 0.5894f, 0.3050f, 0.016f, 0.016f },
+        { 0.3888f, 0.4700f, 0.020f, 0.020f }, { 0.4300f, 0.5121f, 0.020f, 0.020f },
+        { 0.3888f, 0.5540f, 0.020f, 0.020f }, { 0.3480f, 0.5121f, 0.020f, 0.020f },
+        { 0.3027f, 0.1972f, 0.080f, 0.030f }, { 0.6968f, 0.1972f, 0.080f, 0.030f },
+        { 0.3027f, 0.1972f, 0.080f, 0.030f }, { 0.6968f, 0.1972f, 0.080f, 0.030f },
+        { 0.6973f, 0.3071f, 0.022f, 0.022f }, { 0.7495f, 0.3766f, 0.022f, 0.022f },
+        { 0.6973f, 0.4454f, 0.022f, 0.022f }, { 0.6452f, 0.3766f, 0.022f, 0.022f },
     },
 };
 
-/* Top-view seeds: L2, L1, R2, R1. */
+/* Top-view seeds: L2, L1, R2, R1. Extra seeds cover Xbox trigger shells and
+ * the split wrap-around bumper bars. A zero seed is unused. */
 const float kTopSeed[6][4][2] = {
     {},
-    { { 0.280f, 0.389f }, { 0.306f, 0.646f }, { 0.720f, 0.389f }, { 0.693f, 0.646f } },
-    { { 0.269f, 0.306f }, { 0.269f, 0.588f }, { 0.730f, 0.305f }, { 0.730f, 0.588f } },
-    { { 0.271f, 0.371f }, { 0.266f, 0.561f }, { 0.728f, 0.370f }, { 0.733f, 0.536f } },
-    { { 0.271f, 0.319f }, { 0.266f, 0.612f }, { 0.728f, 0.318f }, { 0.733f, 0.612f } },
-    { { 0.268f, 0.367f }, { 0.298f, 0.631f }, { 0.731f, 0.367f }, { 0.701f, 0.631f } },
+    { { 0.2810f, 0.3830f }, { 0.3060f, 0.6400f }, { 0.7190f, 0.3830f }, { 0.6930f, 0.6400f } },
+    { { 0.2690f, 0.3570f }, { 0.2690f, 0.6390f }, { 0.7300f, 0.3570f }, { 0.7310f, 0.6390f } },
+    { { 0.2710f, 0.3040f }, { 0.2660f, 0.5860f }, { 0.7270f, 0.3010f }, { 0.7340f, 0.5860f } },
+    { { 0.2710f, 0.3180f }, { 0.2660f, 0.6120f }, { 0.7260f, 0.3150f }, { 0.7330f, 0.6120f } },
+    { { 0.2690f, 0.3860f }, { 0.2990f, 0.6500f }, { 0.7310f, 0.3860f }, { 0.7010f, 0.6500f } },
 };
-const float kTouchSeed[6][2] = { {}, {}, {}, { 0.499f, 0.199f }, { 0.500f, 0.177f }, {} };
+const float kTopSeedB[6][4][2] = {
+    {},
+    { { 0.2543f, 0.3808f }, { 0.3320f, 0.5500f }, { 0.7453f, 0.3808f }, { 0.6680f, 0.5500f } },
+    {}, {}, {}, {},
+};
+const float kTopSeedC[6][4][2] = {
+    {},
+    { { 0, 0 }, { 0.3220f, 0.7280f }, { 0, 0 }, { 0.6780f, 0.7280f } },
+    {}, {}, {}, {},
+};
+const float kTouchSeed[6][2] = { {}, {}, {}, { 0.4995f, 0.3600f }, { 0.5000f, 0.3600f }, {} };
 
-const float kStickR[6] = { 0, 0.071f, 0.078f, 0.068f, 0.070f, 0.072f };
-const float kStickCap[6] = { 0, 0.033f, 0.038f, 0.033f, 0.033f, 0.036f };
+/* Stick socket and cap radii as fractions of the full front-sprite width. */
+const float kStickR[6] = { 0, 0.055f, 0.053f, 0.064f, 0.055f, 0.065f };
+const float kStickCap[6] = { 0, 0.026f, 0.030f, 0.025f, 0.026f, 0.028f };
 
 Mark ctrl_mark(int family, int id)
 {
@@ -850,16 +862,7 @@ PadTex g_top_mask[6][4];
 PadTex g_touch_mask[6];
 bool g_masks_ready[6] = {};
 float g_top_uv[6][4] = {};    /* u0, v0, u1, v1 of the visible top-view art */
-float g_face_uv[6][4] = {};
-/* Outer box of the four face-button circles on each front sprite. */
-const float kFaceBox[6][4] = {
-    {},
-    { 0.6575f, 0.1558f, 0.8612f, 0.4529f },
-    { 0.6775f, 0.1778f, 0.8950f, 0.5086f },
-    { 0.6887f, 0.1197f, 0.9225f, 0.4768f },
-    { 0.6850f, 0.1283f, 0.9237f, 0.4628f },
-    { 0.6462f, 0.1608f, 0.8738f, 0.4755f },
-};
+float g_front_uv[6][4] = {};  /* u0, v0, u1, v1 of the visible front-view art */
 
 const unsigned char* pad_top_png(int family, size_t* n)
 {
@@ -998,13 +1001,28 @@ void make_button_mask(const std::vector<uint8_t>& src, int w, int h, float u, fl
     mask_from_fill(fill, w, h, out);
 }
 
-void make_switch_dpad_masks(const std::vector<uint8_t>& src, int w, int h, PadTex* masks)
+void make_button_mask_seeds(const std::vector<uint8_t>& src, int w, int h, const float* seeds, int nseed,
+                            PadTex& out)
 {
-    std::vector<uint8_t> fill;
-    if (!flood_fill(src, w, h, (int)(0.349f * w), (int)(0.501f * h), fill)) return;
+    std::vector<uint8_t> fill((size_t)w * h, 0);
+    bool any = false;
+    for (int s = 0; s < nseed; s++) {
+        const float u = seeds[s * 2], v = seeds[s * 2 + 1];
+        if (u <= 0.0f && v <= 0.0f) continue;
+        std::vector<uint8_t> part;
+        if (!flood_fill(src, w, h, (int)(u * w), (int)(v * h), part)) continue;
+        for (int i = 0; i < w * h; i++)
+            if (part[(size_t)i]) fill[(size_t)i] = 1;
+        any = true;
+    }
+    if (!any) return;
     dilate_fill(fill, w, h);
-    const float cx = 0.349f * w, cy = 0.501f * h;
-    const float arm = 0.028f * w;
+    dilate_fill(fill, w, h);
+    mask_from_fill(fill, w, h, out);
+}
+
+void clip_dpad_arms(const std::vector<uint8_t>& fill, int w, int h, float cx, float cy, float arm, PadTex* masks)
+{
     std::vector<uint8_t> part((size_t)w * h, 0);
     const int ids[4] = { 4, 5, 6, 7 };
     for (int a = 0; a < 4; a++) {
@@ -1025,6 +1043,22 @@ void make_switch_dpad_masks(const std::vector<uint8_t>& src, int w, int h, PadTe
     }
 }
 
+void make_switch_dpad_masks(const std::vector<uint8_t>& src, int w, int h, PadTex* masks)
+{
+    std::vector<uint8_t> fill;
+    if (!flood_fill(src, w, h, (int)(0.3888f * w), (int)(0.5121f * h), fill)) return;
+    dilate_fill(fill, w, h);
+    clip_dpad_arms(fill, w, h, 0.3888f * w, 0.5121f * h, 0.0185f * w, masks);
+}
+
+void make_xbox_dpad_masks(const std::vector<uint8_t>& src, int w, int h, PadTex* masks)
+{
+    std::vector<uint8_t> fill;
+    if (!flood_fill(src, w, h, (int)(0.3974f * w), (int)(0.5358f * h), fill)) return;
+    dilate_fill(fill, w, h);
+    clip_dpad_arms(fill, w, h, 0.3974f * w, 0.5358f * h, 0.0200f * w, masks);
+}
+
 void ensure_pad_masks(int family)
 {
     if (family < 1 || family > 5 || g_masks_ready[family]) return;
@@ -1036,12 +1070,14 @@ void ensure_pad_masks(int family)
     std::vector<uint8_t> file, rgba;
     if (png && n) file.assign(png, png + n);
     if (!file.empty() && dod3setup::png_rgba(file, &rgba, &fw, &fh) && fw > 0) {
+        content_uv(rgba, fw, fh, g_front_uv[family]);
         for (int id = 0; id < 16; id++) {
             if (id == 1 || id == 2 || id == 8 || id == 9 || id == 10 || id == 11) continue;
-            if (family == 5 && id >= 4 && id <= 7) continue;
+            if ((family == 1 || family == 5) && id >= 4 && id <= 7) continue;
             const Mark m = ctrl_mark(family, id);
             make_button_mask(rgba, fw, fh, m.u, m.v, g_front_mask[family][id]);
         }
+        if (family == 1) make_xbox_dpad_masks(rgba, fw, fh, g_front_mask[family]);
         if (family == 5) make_switch_dpad_masks(rgba, fw, fh, g_front_mask[family]);
         if (family == 3 || family == 4)
             make_button_mask(rgba, fw, fh, kTouchSeed[family][0], kTouchSeed[family][1], g_touch_mask[family]);
@@ -1057,8 +1093,14 @@ void ensure_pad_masks(int family)
         g_pad_top[family].tex = art_texture(trgba, tw, th);
         g_pad_top[family].tried = true;
         content_uv(trgba, tw, th, g_top_uv[family]);
-        for (int i = 0; i < 4; i++)
-            make_button_mask(trgba, tw, th, kTopSeed[family][i][0], kTopSeed[family][i][1], g_top_mask[family][i]);
+        for (int i = 0; i < 4; i++) {
+            const float seeds[6] = {
+                kTopSeed[family][i][0], kTopSeed[family][i][1],
+                kTopSeedB[family][i][0], kTopSeedB[family][i][1],
+                kTopSeedC[family][i][0], kTopSeedC[family][i][1],
+            };
+            make_button_mask_seeds(trgba, tw, th, seeds, 3, g_top_mask[family][i]);
+        }
     }
     size_t fn = 0;
     const unsigned char* face = pad_face_png(family, &fn);
@@ -1070,15 +1112,7 @@ void ensure_pad_masks(int family)
         g_pad_face[family].h = fh2;
         g_pad_face[family].tex = art_texture(frgba, fw2, fh2);
         g_pad_face[family].tried = true;
-        content_uv(frgba, fw2, fh2, g_face_uv[family]);
     }
-}
-
-void draw_mask(ImDrawList* dl, const PadTex& mask, ImVec2 a, ImVec2 b, float amount)
-{
-    if (amount <= 0.02f || !mask.tex) return;
-    dl->AddImage(mask.tex->GetTexRef(), a, b, ImVec2(0, 0), ImVec2(1, 1),
-                 IM_COL32(222, 48, 62, (int)(70 + 150 * amount)));
 }
 
 void draw_mask_uv(ImDrawList* dl, const PadTex& mask, ImVec2 a, ImVec2 b, ImVec2 uv0, ImVec2 uv1, float amount)
@@ -1255,11 +1289,15 @@ void draw_controller(const Fonts& fonts, float s)
     ImGui::Dummy(ImVec2(avail, dia_h));
     const ImVec2 after_dia = ImGui::GetCursorScreenPos();
 
+    ensure_pad_masks(g_family);
     int tw = 0, th = 0;
     ImTextureData* tex = pad_texture(g_family, &tw, &th);
+    const float* fuv = g_front_uv[g_family];
+    const float front_u = std::max(0.01f, fuv[2] - fuv[0]);
+    const float front_v = std::max(0.01f, fuv[3] - fuv[1]);
     float dw = mid_w, dh = dia_h;
     if (tw > 0 && th > 0) {
-        const float aspect = (float)tw / (float)th;
+        const float aspect = (front_u * (float)tw) / (front_v * (float)th);
         dw = mid_w;
         dh = dw / aspect;
         if (dh > dia_h) {
@@ -1270,8 +1308,9 @@ void draw_controller(const Fonts& fonts, float s)
     const ImVec2 img_min(area.x + col_w + (mid_w - dw) * 0.5f, area.y + std::max(0.0f, dia_h - dh));
     const ImVec2 img_size(dw, dh);
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 front_uv0(fuv[0], fuv[1]), front_uv1(fuv[2], fuv[3]);
     if (tex)
-        dl->AddImage(tex->GetTexRef(), img_min, img_min + img_size, ImVec2(0, 0), ImVec2(1, 1), IM_COL32(236, 236, 240, 255));
+        dl->AddImage(tex->GetTexRef(), img_min, img_min + img_size, front_uv0, front_uv1, IM_COL32(236, 236, 240, 255));
 
     static const int kLeft[] = { 8, 10, 4, 6, 7, 5, 1, 0 };
     static const int kRight[] = { 9, 11, 12, 13, 14, 15, 2, 3 };
@@ -1312,7 +1351,6 @@ void draw_controller(const Fonts& fonts, float s)
     ImGui::SetCursorScreenPos(after_dia);
     ImGui::Dummy(ImVec2(avail, stack_h));
 
-    ensure_pad_masks(g_family);
     {
         const float* tuv = g_top_uv[g_family];
         const float cu = std::max(0.01f, tuv[2] - tuv[0]);
@@ -1341,26 +1379,23 @@ void draw_controller(const Fonts& fonts, float s)
 
     for (int id = 0; id < 16; id++) {
         if (id == 1 || id == 2 || id == 8 || id == 9 || id == 10 || id == 11) continue;
-        draw_mask(dl, g_front_mask[g_family][id], img_min, img_min + img_size, hot[id] ? 1.0f : 0.0f);
+        draw_mask_uv(dl, g_front_mask[g_family][id], img_min, img_min + img_size, front_uv0, front_uv1,
+                     hot[id] ? 1.0f : 0.0f);
     }
     if ((g_family == 3 || g_family == 4) && inside && !g_edit) {
         SDL_Gamepad* gp = pad0();
         if (gp && SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_TOUCHPAD))
-            draw_mask(dl, g_touch_mask[g_family], img_min, img_min + img_size, 1.0f);
+            draw_mask_uv(dl, g_touch_mask[g_family], img_min, img_min + img_size, front_uv0, front_uv1, 1.0f);
     }
-    if (g_pad_face[g_family].tex) {
-        const float* box = kFaceBox[g_family];
-        const float* fuv = g_face_uv[g_family];
-        const ImVec2 a(img_min.x + box[0] * img_size.x, img_min.y + box[1] * img_size.y);
-        const ImVec2 b(img_min.x + box[2] * img_size.x, img_min.y + box[3] * img_size.y);
-        dl->AddImage(g_pad_face[g_family].tex->GetTexRef(), a, b, ImVec2(fuv[0], fuv[1]), ImVec2(fuv[2], fuv[3]),
+    if (g_pad_face[g_family].tex)
+        dl->AddImage(g_pad_face[g_family].tex->GetTexRef(), img_min, img_min + img_size, front_uv0, front_uv1,
                      IM_COL32(236, 236, 240, 255));
-    }
-    const float socket = img_size.x * kStickR[g_family];
-    const float cap_r = img_size.x * kStickCap[g_family];
+    const float socket = img_size.x * kStickR[g_family] / front_u;
+    const float cap_r = img_size.x * kStickCap[g_family] / front_u;
     for (int id = 1; id <= 2; id++) {
         const Mark m = ctrl_mark(g_family, id);
-        const ImVec2 at = mark_at(img_min, img_size, m);
+        const Mark cropped = { (m.u - fuv[0]) / front_u, (m.v - fuv[1]) / front_v, m.hw, m.hh };
+        const ImVec2 at = mark_at(img_min, img_size, cropped);
         if (hot[id] && !live.down[id]) draw_glow(dl, at, socket * 0.72f, socket * 0.72f, id, 0.7f);
         draw_stick(dl, at, socket, cap_r, id == 1 ? live.lx : live.rx, id == 1 ? live.ly : live.ry,
                    !g_edit && live.down[id]);
@@ -1412,7 +1447,9 @@ void draw_controller(const Fonts& fonts, float s)
             edge = IM_COL32(232, 168, 96, 255);
         }
         if (bubble) {
-            const ImVec2 pad_c(img_min.x + img_size.x * 0.50f, img_min.y + img_size.y * 0.20f);
+            const float tu = (kTouchSeed[g_family][0] - fuv[0]) / front_u;
+            const float tv = (kTouchSeed[g_family][1] - fuv[1]) / front_v;
+            const ImVec2 pad_c(img_min.x + img_size.x * tu, img_min.y + img_size.y * tv);
             const ImVec2 ts = ImGui::CalcTextSize(bubble);
             const ImVec2 a(pad_c.x - ts.x * 0.5f - px(10), pad_c.y - ts.y - px(16));
             const ImVec2 b(pad_c.x + ts.x * 0.5f + px(10), pad_c.y - px(4));
