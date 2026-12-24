@@ -1727,20 +1727,28 @@ bool parse_hex_rgb(const char* text, LightRgb* out)
 void draw_light_circles(ImDrawList* dl, ImVec2 img_min, ImVec2 img_size, const float* fuv, float front_u, float front_v,
                         int tw, int th, float s, bool inside)
 {
-    const float* box = g_touch_box[g_family];
+    float box[4] = { g_touch_box[g_family][0], g_touch_box[g_family][1], g_touch_box[g_family][2], g_touch_box[g_family][3] };
+    if (box[2] <= box[0] || box[3] <= box[1]) {
+        /* Measured touchpad outlines, used if the layer box was not built. */
+        if (g_family == 3) {
+            box[0] = 704; box[1] = 307; box[2] = 1178; box[3] = 590;
+        } else if (g_family == 4) {
+            box[0] = 648; box[1] = 282; box[2] = 1232; box[3] = 610;
+        }
+    }
     if (box[2] <= box[0] || box[3] <= box[1] || tw <= 0 || th <= 0) return;
     auto px = [s](float v) { return v * s; };
-    const float rad = std::max(px(7.0f), img_size.x * 0.016f);
-    const float cy_px = box[1] + 0.80f * (box[3] - box[1]);
+    const float rad = std::clamp(px(11.0f), px(9.0f), px(15.0f));
     const float cx_px = 0.5f * (box[0] + box[2]);
-    const float gap = rad * 2.8f;
+    const float cy_px = box[1] + 0.80f * (box[3] - box[1]);
+    const float u = (cx_px / (float)tw - fuv[0]) / front_u;
+    const float v = (cy_px / (float)th - fuv[1]) / front_v;
+    const ImVec2 center(img_min.x + u * img_size.x, img_min.y + v * img_size.y);
+    const float gap = rad * 3.0f;
     const char* labels[3] = { tr("Normal"), tr("Low HP"), tr("Intoner") };
     const LightRgb cols[3] = { g_lb_static, g_lb_low, g_lb_intoner };
     for (int i = 0; i < 3; i++) {
-        const float sx = cx_px + (float)(i - 1) * gap;
-        const float u = (sx / (float)tw - fuv[0]) / front_u;
-        const float v = (cy_px / (float)th - fuv[1]) / front_v;
-        const ImVec2 at(img_min.x + u * img_size.x, img_min.y + v * img_size.y);
+        const ImVec2 at(center.x + (float)(i - 1) * gap, center.y);
         ImGui::SetCursorScreenPos(ImVec2(at.x - rad, at.y - rad));
         ImGui::PushID(700 + i);
         if (!inside) ImGui::BeginDisabled();
@@ -1928,7 +1936,7 @@ void draw_controller(const Fonts& fonts, float s)
         const float chip_w = std::max(px(72.0f), col_w - inset - px(22));
         for (int i = 0; i < n; i++) {
             const int id = ids[i];
-            const float chip_x = right ? x - chip_w : x + inset;
+            const float chip_x = right ? x - inset - chip_w : x + inset;
             const ImVec2 pos(chip_x, area.y + i * (h + px(gap)));
             char label[64];
             if (g_capture == id) snprintf(label, sizeof label, "%s: ...", dod3pad::buttons[id]);
@@ -1959,7 +1967,7 @@ void draw_controller(const Fonts& fonts, float s)
         }
     };
     chips(kLeft, 8, area.x, false);
-    chips(kRight, 8, area.x + col_w + mid_w + px(8), true);
+    chips(kRight, 8, area.x + avail, true);
     ImGui::SetCursorScreenPos(after_dia);
     ImGui::Dummy(ImVec2(avail, stack_h));
 
