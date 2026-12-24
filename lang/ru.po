@@ -2250,20 +2250,20 @@ msgid "Custom lightbar"
 msgstr "Свой цвет подсветки"
 
 #: src/ui/home_overlay.cpp
-msgid "Off leaves the controller lightbar as it is. In play, Intoner Mode color wins over low health, and low health wins over the normal color."
-msgstr "Если выключено, подсветка геймпада остается как есть. В игре цвет режима Интонера важнее цвета низкого HP, а цвет низкого HP важнее обычного цвета."
+msgid "Normal"
+msgstr "Обычный"
 
 #: src/ui/home_overlay.cpp
-msgid "Normal color"
-msgstr "Обычный цвет"
+msgid "Low HP"
+msgstr "Низкий HP"
 
 #: src/ui/home_overlay.cpp
-msgid "Low health color"
-msgstr "Цвет при низком HP"
+msgid "Intoner"
+msgstr "Интонер"
 
 #: src/ui/home_overlay.cpp
-msgid "Intoner Mode color"
-msgstr "Цвет в режиме Интонера"
+msgid "In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"
+msgstr "В игре: режим Интонера важнее низкого HP, низкий HP важнее обычного цвета. Если выключено, индикатор геймпада остается как есть"
 
 #: src/ui/home_overlay.cpp
 msgid "Gamepad"
@@ -5543,3 +5543,11 @@ msgstr "Порт и установленная игра одной папкой 
 #~ msgstr "PS + Square"
 #~ msgid "Fan-made additions: the Spanish, Russian or Turkish translation, the DLC Undub, any other mod package."
 #~ msgstr "Фанатские дополнения: испанский, русский или турецкий перевод, DLC Undub, любой другой пакет мода."
+#~ msgid "Off leaves the controller lightbar as it is. In play, Intoner Mode color wins over low health, and low health wins over the normal color."
+#~ msgstr "Если выключено, подсветка геймпада остается как есть. В игре цвет режима Интонера важнее цвета низкого HP, а цвет низкого HP важнее обычного цвета."
+#~ msgid "Normal color"
+#~ msgstr "Обычный цвет"
+#~ msgid "Low health color"
+#~ msgstr "Цвет при низком HP"
+#~ msgid "Intoner Mode color"
+#~ msgstr "Цвет в режиме Интонера"

@@ -1474,32 +1474,57 @@ void lightbar_tick()
 bool edit_light_color(const char* label, LightRgb* c, const char* key)
 {
     float col[3] = { c->r / 255.0f, c->g / 255.0f, c->b / 255.0f };
-    if (!ImGui::ColorEdit3(label, col, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Uint8)) return false;
-    c->r = std::clamp((int)(col[0] * 255.0f + 0.5f), 0, 255);
-    c->g = std::clamp((int)(col[1] * 255.0f + 0.5f), 0, 255);
-    c->b = std::clamp((int)(col[2] * 255.0f + 0.5f), 0, 255);
-    save_lightbar_color(key, *c);
-    g_lb_sent = { -1, -1, -1 };
-    return true;
+    const bool changed = ImGui::ColorEdit3(label, col, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_Uint8);
+    const bool dragging = ImGui::IsItemActive();
+    if (changed) {
+        c->r = std::clamp((int)(col[0] * 255.0f + 0.5f), 0, 255);
+        c->g = std::clamp((int)(col[1] * 255.0f + 0.5f), 0, 255);
+        c->b = std::clamp((int)(col[2] * 255.0f + 0.5f), 0, 255);
+        save_lightbar_color(key, *c);
+        g_lb_sent = { -1, -1, -1 };
+    }
+    /* The picker marks the swatch active while it is dragged, so the diagram
+     * can follow the new color in the same frame. */
+    if (g_lb_on && (changed || dragging)) g_lb_preview = *c;
+    return changed;
 }
 
-void draw_lightbar_controls()
+float lightbar_controls_width()
+{
+    const ImGuiStyle& st = ImGui::GetStyle();
+    float w = ImGui::GetFrameHeight() + st.ItemInnerSpacing.x + ImGui::CalcTextSize(tr("Custom lightbar")).x;
+    const char* labels[3] = { tr("Normal"), tr("Low HP"), tr("Intoner") };
+    for (const char* label : labels)
+        w += st.ItemSpacing.x + ImGui::GetFrameHeight() + st.ItemInnerSpacing.x + ImGui::CalcTextSize(label).x;
+    return w;
+}
+
+void draw_lightbar_controls(bool inside, float gap)
 {
     load_lightbar();
-    ImGui::Separator();
+    const float need = lightbar_controls_width();
+    const float used = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
+    const float right = ImGui::GetWindowContentRegionMax().x;
+    if (used + gap + need <= right) ImGui::SameLine(0.0f, gap);
+    if (!inside) ImGui::BeginDisabled();
     if (ImGui::Checkbox(tr("Custom lightbar"), &g_lb_on)) {
         dod3_setenv("DOD3_LIGHTBAR", g_lb_on ? "1" : "0", 1);
         persist_ini("DOD3_LIGHTBAR", g_lb_on ? "1" : nullptr);
         g_lb_sent = { -1, -1, -1 };
     }
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", tr("In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"));
     focus_ring();
-    ImGui::TextWrapped("%s", tr("Off leaves the controller lightbar as it is. In play, Intoner Mode color wins over low health, and low health wins over the normal color."));
-    edit_light_color(tr("Normal color"), &g_lb_static, "DOD3_LIGHTBAR_STATIC");
+    ImGui::SameLine();
+    edit_light_color(tr("Normal"), &g_lb_static, "DOD3_LIGHTBAR_STATIC");
     focus_ring();
-    edit_light_color(tr("Low health color"), &g_lb_low, "DOD3_LIGHTBAR_LOWHP");
+    ImGui::SameLine();
+    edit_light_color(tr("Low HP"), &g_lb_low, "DOD3_LIGHTBAR_LOWHP");
     focus_ring();
-    edit_light_color(tr("Intoner Mode color"), &g_lb_intoner, "DOD3_LIGHTBAR_INTONER");
+    ImGui::SameLine();
+    edit_light_color(tr("Intoner"), &g_lb_intoner, "DOD3_LIGHTBAR_INTONER");
     focus_ring();
+    if (!inside) ImGui::EndDisabled();
 }
 
 void draw_controller(const Fonts& fonts, float s)
@@ -1526,6 +1551,7 @@ void draw_controller(const Fonts& fonts, float s)
         ImGui::SameLine();
         ImGui::TextColored(ImVec4(0.72f, 0.70f, 0.74f, 1), "%s", "\xE2\x96\xB3 + \xE2\x86\x91");
     }
+    if (g_family == 3 || g_family == 4) draw_lightbar_controls(inside, px(16));
     g_mode_hint = !inside ? ""
                   : (g_capture >= 0 || g_capture_touch) ? tr("Press a controller button. Esc cancels.")
                   : g_edit ? tr("Select a game button, then press its replacement. The two bindings swap.")
@@ -1545,7 +1571,6 @@ void draw_controller(const Fonts& fonts, float s)
     float shoulder_h = std::clamp(body_h * 0.28f, px(88.0f), px(168.0f));
     const bool show_touch = inside && (g_family == 3 || g_family == 4);
     const bool show_reset = inside && g_edit;
-    const bool show_light = g_family == 3 || g_family == 4;
     const int stack_n = (show_touch ? 1 : 0) + (show_reset ? 1 : 0);
     const float stack_gap = px(8);
     const float stack_h = stack_n ? stack_n * frame_h + (stack_n - 1) * stack_gap + px(10) : 0.0f;
@@ -1807,11 +1832,6 @@ void draw_controller(const Fonts& fonts, float s)
         ImGui::Dummy(ImVec2(0, 0));
     }
     if (!inside) ImGui::EndDisabled();
-    if (show_light) {
-        if (!inside) ImGui::BeginDisabled();
-        draw_lightbar_controls();
-        if (!inside) ImGui::EndDisabled();
-    }
     ImGui::PopFont();
 
     if ((g_capture >= 0 || g_capture_touch) && g_edit) {
@@ -2203,7 +2223,9 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                 }
                 g_tab = i;
                 ImGui::PushFont(fonts.regular, px(15));
-                const ImGuiWindowFlags body_flags = 0;
+                const ImGuiWindowFlags body_flags = (i == kController)
+                    ? ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse
+                    : 0;
                 ImGui::BeginChild("##tabbody", ImVec2(0, -footer), ImGuiChildFlags_None, body_flags);
                 if (i == kStatus) {
                     if (g_focus_tab == kStatus) g_focus_tab = -1;
@@ -2238,7 +2260,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                 else if (i == kController) draw_controller(fonts, s);
                 else draw_actions(fonts, s);
                 if (g_nav == kNavTabs && !g_exit_ask && ImGui::IsMouseClicked(0) && ImGui::IsWindowHovered()) enter_category();
-                if (i != kAchievements && g_list_scroll != 0.0f && ImGui::GetScrollMaxY() > 0)
+                if (i != kAchievements && i != kController && g_list_scroll != 0.0f && ImGui::GetScrollMaxY() > 0)
                     ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() + g_list_scroll, 0.0f, ImGui::GetScrollMaxY()));
                 ImGui::EndChild();
                 ImGui::PushFont(fonts.regular, px(13));

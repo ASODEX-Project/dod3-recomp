@@ -2236,19 +2236,19 @@ msgid "Custom lightbar"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "Off leaves the controller lightbar as it is. In play, Intoner Mode color wins over low health, and low health wins over the normal color."
+msgid "Normal"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "Normal color"
+msgid "Low HP"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "Low health color"
+msgid "Intoner"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "Intoner Mode color"
+msgid "In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
