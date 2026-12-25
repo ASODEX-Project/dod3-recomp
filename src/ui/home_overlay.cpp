@@ -547,6 +547,8 @@ void leave_edit(bool keep)
     g_capture_touch = 0;
     g_confirm_hold = true;
     g_focus_tab = -1;
+    ImGui::SetNavID(0, ImGuiNavLayer_Main, 0, ImRect());
+    ImGui::SetNavCursorVisible(false);
 }
 
 void request_tab(int tab)
@@ -1150,7 +1152,6 @@ void make_bumper_mask(const std::vector<uint8_t>& src, int w, int h, float u, fl
 {
     std::vector<uint8_t> fill;
     if (!flood_fill(src, w, h, (int)(u * w), (int)(v * h), fill)) return;
-    erode_fill(fill, w, h);
     mask_from_fill(fill, w, h, out);
 }
 
@@ -1434,8 +1435,6 @@ void mask_from_layer_half(const std::vector<uint8_t>& rgba, int w, int h, bool r
             if (solid[(size_t)y * w + x]) fill[(size_t)y * w + x] = 1;
         }
     }
-    erode_fill(fill, w, h);
-    erode_fill(fill, w, h);
     mask_from_fill(fill, w, h, out);
 }
 
@@ -1536,12 +1535,18 @@ void trim_front_led(std::vector<uint8_t>& fill, const std::vector<uint8_t>& rgba
         }
     }
     if (y1 < y0) return;
-    /* Side strips only: stop under the top edge and before the lower corner curve. */
-    const int top = y0 + std::max(14, (y1 - y0) / 12);
+    /* Side strips only. Clear the whole top border, including a few rows below it. */
+    const int top = y0 + std::max(22, (y1 - y0) / 8);
     const int bot = y1 - std::max(36, (y1 - y0) / 7);
     for (int y = 0; y < h; y++) {
         if (y >= top && y <= bot) continue;
         for (int x = 0; x < w; x++) fill[(size_t)y * w + x] = 0;
+    }
+    /* Mirror the left strip onto the right so both lower fades match. */
+    const int mid = w / 2;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < mid; x++)
+            fill[(size_t)y * w + (w - 1 - x)] = fill[(size_t)y * w + x];
     }
 }
 
@@ -1561,19 +1566,84 @@ void trim_top_led(std::vector<uint8_t>& fill, int w, int h, int family)
         }
     }
     if (x1 < x0) return;
-    const int side = std::max(18, (x1 - x0) / 7);
-    std::vector<uint8_t> arc = fill;
-    for (int y = 1; y < h - 1; y++) {
-        for (int x = 1; x < w - 1; x++) {
-            const size_t i = (size_t)y * w + x;
-            if (!fill[i]) continue;
-            const bool end = x <= x0 + side || x >= x1 - side;
-            const bool rim = !fill[i - 1] || !fill[i + 1] || !fill[i - w] || !fill[i + w];
-            if (!end || !rim) arc[i] = 0;
+    const int side = std::max(28, (x1 - x0) / 5);
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (x > x0 + side && x < x1 - side) fill[(size_t)y * w + x] = 0;
         }
     }
-    fill.swap(arc);
-    dilate_mask(fill, w, h, 1);
+}
+
+void fill_top_led_band(const std::vector<uint8_t>& rgba, int w, int h, std::vector<uint8_t>& fill)
+{
+    std::vector<uint8_t> wall((size_t)w * h, 0);
+    for (int i = 0; i < w * h; i++)
+        if (layer_lit(rgba, i)) wall[(size_t)i] = 1;
+    dilate_mask(wall, w, h, 1);
+    std::vector<uint8_t> exterior((size_t)w * h, 0);
+    std::vector<int> stack;
+    auto push_ext = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= w || y >= h) return;
+        const size_t i = (size_t)y * w + x;
+        if (exterior[i] || wall[i]) return;
+        exterior[i] = 1;
+        stack.push_back((int)i);
+    };
+    for (int x = 0; x < w; x++) {
+        push_ext(x, 0);
+        push_ext(x, h - 1);
+    }
+    for (int y = 0; y < h; y++) {
+        push_ext(0, y);
+        push_ext(w - 1, y);
+    }
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        push_ext(i % w + 1, i / w);
+        push_ext(i % w - 1, i / w);
+        push_ext(i % w, i / w + 1);
+        push_ext(i % w, i / w - 1);
+    }
+    int x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (!wall[(size_t)y * w + x]) continue;
+            if (x < x0) x0 = x;
+            if (y < y0) y0 = y;
+            if (x > x1) x1 = x;
+            if (y > y1) y1 = y;
+        }
+    }
+    fill.assign((size_t)w * h, 0);
+    if (x1 < x0) return;
+    const int cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    std::vector<uint8_t> cavity((size_t)w * h, 0);
+    if (!wall[(size_t)cy * w + cx] && !exterior[(size_t)cy * w + cx]) {
+        stack.push_back(cy * w + cx);
+        cavity[(size_t)cy * w + cx] = 1;
+        while (!stack.empty()) {
+            const int i = stack.back();
+            stack.pop_back();
+            const int x = i % w, y = i / w;
+            const int nb[4] = { i + 1, i - 1, i + w, i - w };
+            const bool ok[4] = { x + 1 < w, x > 0, y + 1 < h, y > 0 };
+            for (int k = 0; k < 4; k++) {
+                if (!ok[k] || cavity[(size_t)nb[k]] || wall[(size_t)nb[k]] || exterior[(size_t)nb[k]]) continue;
+                cavity[(size_t)nb[k]] = 1;
+                stack.push_back(nb[k]);
+            }
+        }
+    }
+    const int side = std::max(28, (x1 - x0) / 5);
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            const size_t i = (size_t)y * w + x;
+            if (exterior[i] || cavity[i]) continue;
+            if (x > x0 + side && x < x1 - side) continue;
+            fill[i] = 1;
+        }
+    }
 }
 
 void fade_led_alpha(std::vector<uint8_t>& tex, int w, int h, bool from_top, float portion)
@@ -1611,16 +1681,54 @@ void fade_pad_led(PadTex& tex, bool from_top, float portion)
     if (tex.tex->Status == ImTextureStatus_OK) tex.tex->SetStatus(ImTextureStatus_WantUpdates);
 }
 
+void mirror_led_texture(PadTex& tex)
+{
+    if (!tex.tex || !tex.tex->Pixels) return;
+    const int w = tex.tex->Width, h = tex.tex->Height;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w / 2; x++) {
+            unsigned char* left = tex.tex->Pixels + ((size_t)y * w + x) * 4;
+            unsigned char* right = tex.tex->Pixels + ((size_t)y * w + (w - 1 - x)) * 4;
+            for (int c = 0; c < 4; c++) right[c] = left[c];
+        }
+    }
+    if (tex.tex->Status == ImTextureStatus_OK) tex.tex->SetStatus(ImTextureStatus_WantUpdates);
+}
+
+void soften_led_alpha(PadTex& tex)
+{
+    if (!tex.tex || !tex.tex->Pixels) return;
+    const int w = tex.tex->Width, h = tex.tex->Height;
+    std::vector<uint8_t> src(tex.tex->Pixels, tex.tex->Pixels + (size_t)w * h * 4);
+    for (int y = 1; y < h - 1; y++) {
+        for (int x = 1; x < w - 1; x++) {
+            int sum = 0;
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    sum += src[((size_t)(y + dy) * w + (x + dx)) * 4 + 3];
+            tex.tex->Pixels[((size_t)y * w + x) * 4 + 3] = (uint8_t)(sum / 9);
+        }
+    }
+    if (tex.tex->Status == ImTextureStatus_OK) tex.tex->SetStatus(ImTextureStatus_WantUpdates);
+}
+
 void texture_from_led_layer(const std::vector<uint8_t>& rgba, int w, int h, PadTex& out, bool front, int family)
 {
     std::vector<uint8_t> fill;
-    fill_outline(rgba, w, h, fill, true);
-    if (front) trim_front_led(fill, rgba, w, h, family);
-    else trim_top_led(fill, w, h, family);
+    if (!front && family == 4) fill_top_led_band(rgba, w, h, fill);
+    else {
+        fill_outline(rgba, w, h, fill, true);
+        if (front) trim_front_led(fill, rgba, w, h, family);
+        else trim_top_led(fill, w, h, family);
+    }
     const bool thin = family == 4;
     dilate_mask(fill, w, h, thin ? 0 : (front ? 1 : 2));
     texture_from_glow(fill, w, h, out, thin ? 1 : (front ? 2 : 3));
-    if (family == 4 && out.tex) fade_pad_led(out, !front, front ? 0.18f : 0.28f);
+    if (family == 4 && out.tex) {
+        soften_led_alpha(out);
+        if (front) mirror_led_texture(out);
+        fade_pad_led(out, !front, front ? 0.18f : 0.28f);
+    }
 }
 
 /* Used when a layer PNG does not decode. The front and top sprites already
@@ -1674,7 +1782,11 @@ void led_fallback_front(const std::vector<uint8_t>& rgba, int w, int h, int fami
     if (filled < 20) return;
     if (family != 4) dilate_mask(fill, w, h, 1);
     texture_from_glow(fill, w, h, out, 2);
-    if (family == 4 && out.tex) fade_pad_led(out, false, 0.18f);
+    if (family == 4 && out.tex) {
+        soften_led_alpha(out);
+        mirror_led_texture(out);
+        fade_pad_led(out, false, 0.18f);
+    }
 }
 
 void led_fallback_top(const std::vector<uint8_t>& rgba, int w, int h, int family, PadTex& out)
@@ -1685,7 +1797,10 @@ void led_fallback_top(const std::vector<uint8_t>& rgba, int w, int h, int family
     if (family == 4) {
         trim_top_led(fill, w, h, family);
         texture_from_glow(fill, w, h, out, 1);
-        if (out.tex) fade_pad_led(out, true, 0.28f);
+        if (out.tex) {
+            soften_led_alpha(out);
+            fade_pad_led(out, true, 0.28f);
+        }
         return;
     }
     dilate_mask(fill, w, h, 2);
@@ -2045,6 +2160,10 @@ bool g_lb_cancel = false;
 bool g_lb_hexpad = false;
 ImGuiID g_lb_circle_id[3] = {};
 ImGuiID g_lb_check_id = 0;
+ImGuiID g_touch_btn_id = 0;
+ImGuiID g_reset_btn_id = 0;
+ImGuiID g_chip_left_bottom = 0;
+ImGuiID g_chip_right_bottom = 0;
 ImGuiID g_lb_preset_id[9] = {};
 ImGuiID g_lb_hex_id = 0;
 ImGuiID g_lb_hexbtn_id = 0;
@@ -2351,6 +2470,10 @@ void draw_light_pill(ImDrawList* dl, float cx, float y, float pill_w, float pill
             if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false)) move_to(g_lb_circle_id[i < 2 ? i + 1 : 2]);
             if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown, false)) move_to(g_lb_check_id);
         }
+        if (focus == g_lb_check_id && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false))
+            move_to(g_chip_left_bottom);
+        if (focus == g_lb_check_id && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false))
+            move_to(g_chip_right_bottom);
     }
 }
 
@@ -2362,6 +2485,8 @@ void draw_light_picker(float s)
         g_lb_picker_open = false;
     }
     if (!g_lb_picker) return;
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(px(500), 0), ImGuiCond_Appearing);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, px(12));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, px(10));
@@ -2576,6 +2701,16 @@ void draw_light_picker(float s)
     }
     g_lb_cancel_id = ImGui::GetItemID();
     focus_ring();
+    {
+        const ImGuiViewport* clamp_vp = ImGui::GetMainViewport();
+        ImVec2 pos = ImGui::GetWindowPos();
+        const ImVec2 size = ImGui::GetWindowSize();
+        const float top = clamp_vp->Pos.y + 16.0f;
+        const float bottom = clamp_vp->Pos.y + clamp_vp->Size.y - 16.0f;
+        if (pos.y + size.y > bottom) pos.y = bottom - size.y;
+        if (pos.y < top) pos.y = top;
+        ImGui::SetWindowPos(pos);
+    }
 
     if (g_lb_picker && !g_lb_hexpad) {
         ImGuiWindow* window = ImGui::GetCurrentWindow();
@@ -2787,6 +2922,10 @@ void draw_controller(const Fonts& fonts, float s)
                 g_capture_ready = false;
             }
             if (!g_edit) ImGui::PopItemFlag();
+            if (i == n - 1) {
+                if (!right) g_chip_left_bottom = ImGui::GetItemID();
+                else g_chip_right_bottom = ImGui::GetItemID();
+            }
             if (live_pill) ImGui::PopStyleColor();
             if (lit) ImGui::PopStyleColor();
             ImGui::PopStyleVar(2);
@@ -3006,6 +3145,7 @@ void draw_controller(const Fonts& fonts, float s)
                 g_capture_touch = 1;
                 g_capture_ready = false;
             }
+            g_touch_btn_id = ImGui::GetItemID();
             if (g_edit) focus_ring();
             if (!g_edit) {
                 ImGui::PopItemFlag();
@@ -3022,7 +3162,21 @@ void draw_controller(const Fonts& fonts, float s)
                 save_touch(g_family, -1);
                 reset_lightbar_defaults();
             }
+            g_reset_btn_id = ImGui::GetItemID();
             focus_ring();
+            if (g_edit && !g_lb_picker) {
+                const ImGuiID focus = ImGui::GetFocusID();
+                if ((focus == g_touch_btn_id || focus == g_reset_btn_id) &&
+                    (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false) ||
+                     ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false))) {
+                    const ImGuiID dest = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false) ? g_chip_left_bottom
+                                                                                          : g_chip_right_bottom;
+                    if (dest) {
+                        ImGui::SetFocusID(dest, ImGui::GetCurrentWindow());
+                        ImGui::NavMoveRequestCancel();
+                    }
+                }
+            }
         }
         ImGui::SetCursorScreenPos(ImVec2(after_dia.x, after_dia.y + stack_h));
         ImGui::Dummy(ImVec2(0, 0));
@@ -3227,7 +3381,7 @@ void dod3_home_overlay_begin_frame(const rsx_overlay_frame* f, ImGuiIO& io)
         io.AddKeyEvent(ImGuiKey_GamepadRStickUp, false);
         io.AddKeyEvent(ImGuiKey_GamepadRStickDown, false);
     }
-    ImGui::SetNavCursorVisible(feed_nav);
+    ImGui::SetNavCursorVisible(feed_nav && !(g_nav == kNavGamepadActive && !g_edit && !g_lb_picker));
 
     if (g_lb_picker) {
         if (circle_edge) {
