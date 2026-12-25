@@ -54,6 +54,8 @@ extern "C" int rsx_vulkan_engine_cursor(float* x, float* y, unsigned* buttons);
 #include <ctime>
 #if defined(__linux__)
 #include <strings.h>
+#include <sys/statvfs.h>
+#include <fstream>
 #endif
 #include <filesystem>
 #include <string>
@@ -711,6 +713,130 @@ void overlay_cursor(bool open)
     }
 }
 
+struct HwSample {
+    bool ram_ok = false, disk_ok = false, cpu_ok = false, gpu_ok = false;
+    double ram_used = 0, ram_total = 0, disk_used = 0, disk_total = 0;
+    int cpu_c = 0, gpu_c = 0;
+    uint64_t at_us = 0;
+};
+HwSample g_hw;
+
+#if defined(__linux__)
+bool read_int_file(const std::string& path, int* out)
+{
+    std::ifstream in(path);
+    long v = 0;
+    if (!(in >> v)) return false;
+    *out = (int)v;
+    return true;
+}
+
+int linux_cpu_temp()
+{
+    for (int i = 0; i < 8; i++) {
+        int milli = 0;
+        const std::string path = "/sys/class/thermal/thermal_zone" + std::to_string(i) + "/temp";
+        if (read_int_file(path, &milli) && milli > 1000 && milli < 125000) return (milli + 500) / 1000;
+    }
+    return -1;
+}
+
+int linux_gpu_temp()
+{
+    for (int card = 0; card < 4; card++) {
+        for (int hw = 0; hw < 4; hw++) {
+            int milli = 0;
+            const std::string path = "/sys/class/drm/card" + std::to_string(card) + "/device/hwmon/hwmon" +
+                                     std::to_string(hw) + "/temp1_input";
+            if (read_int_file(path, &milli) && milli > 1000 && milli < 125000) return (milli + 500) / 1000;
+        }
+    }
+    return -1;
+}
+#endif
+
+#ifdef _WIN32
+int windows_gpu_temp()
+{
+    HMODULE nvml = LoadLibraryA("nvml.dll");
+    if (!nvml) return -1;
+    using InitFn = int (*)();
+    using HandleFn = int (*)(unsigned, void**);
+    using TempFn = int (*)(void*, int, unsigned*);
+    auto init = (InitFn)GetProcAddress(nvml, "nvmlInit_v2");
+    auto handle = (HandleFn)GetProcAddress(nvml, "nvmlDeviceGetHandleByIndex_v2");
+    auto temp = (TempFn)GetProcAddress(nvml, "nvmlDeviceGetTemperature");
+    int out = -1;
+    if (init && handle && temp && init() == 0) {
+        void* dev = nullptr;
+        unsigned c = 0;
+        if (handle(0, &dev) == 0 && temp(dev, 0, &c) == 0 && c > 0 && c < 125) out = (int)c;
+    }
+    FreeLibrary(nvml);
+    return out;
+}
+#endif
+
+void poll_hardware()
+{
+    const uint64_t now = dod3_now_us();
+    if (g_hw.at_us && now - g_hw.at_us < 1800000) return;
+    g_hw.at_us = now;
+    g_hw.ram_ok = g_hw.disk_ok = g_hw.cpu_ok = g_hw.gpu_ok = false;
+#ifdef _WIN32
+    MEMORYSTATUSEX mem{};
+    mem.dwLength = sizeof mem;
+    if (GlobalMemoryStatusEx(&mem) && mem.ullTotalPhys) {
+        g_hw.ram_total = mem.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
+        g_hw.ram_used = (mem.ullTotalPhys - mem.ullAvailPhys) / (1024.0 * 1024.0 * 1024.0);
+        g_hw.ram_ok = true;
+    }
+    ULARGE_INTEGER free_b{}, total_b{}, total_free{};
+    if (GetDiskFreeSpaceExW(L".", &free_b, &total_b, &total_free) && total_b.QuadPart) {
+        g_hw.disk_total = total_b.QuadPart / (1024.0 * 1024.0 * 1024.0);
+        g_hw.disk_used = (total_b.QuadPart - total_free.QuadPart) / (1024.0 * 1024.0 * 1024.0);
+        g_hw.disk_ok = true;
+    }
+    const int gpu = windows_gpu_temp();
+    if (gpu > 0) {
+        g_hw.gpu_c = gpu;
+        g_hw.gpu_ok = true;
+    }
+#elif defined(__linux__)
+    std::ifstream mem("/proc/meminfo");
+    std::string key;
+    long kb = 0, total_kb = 0, avail_kb = 0;
+    std::string unit;
+    while (mem >> key >> kb >> unit) {
+        if (key == "MemTotal:") total_kb = kb;
+        if (key == "MemAvailable:") avail_kb = kb;
+    }
+    if (total_kb > 0) {
+        g_hw.ram_total = total_kb / (1024.0 * 1024.0);
+        g_hw.ram_used = (total_kb - avail_kb) / (1024.0 * 1024.0);
+        g_hw.ram_ok = true;
+    }
+    struct statvfs vfs {};
+    if (statvfs(".", &vfs) == 0 && vfs.f_blocks) {
+        const double total = (double)vfs.f_blocks * vfs.f_frsize;
+        const double free_b = (double)vfs.f_bavail * vfs.f_frsize;
+        g_hw.disk_total = total / (1024.0 * 1024.0 * 1024.0);
+        g_hw.disk_used = (total - free_b) / (1024.0 * 1024.0 * 1024.0);
+        g_hw.disk_ok = true;
+    }
+    const int cpu = linux_cpu_temp();
+    if (cpu > 0) {
+        g_hw.cpu_c = cpu;
+        g_hw.cpu_ok = true;
+    }
+    const int gpu = linux_gpu_temp();
+    if (gpu > 0) {
+        g_hw.gpu_c = gpu;
+        g_hw.gpu_ok = true;
+    }
+#endif
+}
+
 void draw_status(const Fonts& fonts, float s, int api)
 {
     auto px = [s](float v) { return v * s; };
@@ -749,6 +875,16 @@ void draw_status(const Fonts& fonts, float s, int api)
     ImGui::Text("%s  %s", tr("Port version"), DOD3_VERSION_SHOWN);
     ImGui::Text("%s  BLUS31197 %s", tr("Game version"), DOD3_EBOOT_NAME);
     ImGui::Text("%s  %s", tr("Cheats"), dod3_cheats_any() ? tr("On") : tr("Off"));
+    poll_hardware();
+    const char* na = tr("n/a");
+    if (g_hw.ram_ok) ImGui::Text("%s  %.1f / %.1f GB", tr("RAM"), g_hw.ram_used, g_hw.ram_total);
+    else ImGui::Text("%s  %s", tr("RAM"), na);
+    if (g_hw.disk_ok) ImGui::Text("%s  %.1f / %.1f GB", tr("Disk"), g_hw.disk_used, g_hw.disk_total);
+    else ImGui::Text("%s  %s", tr("Disk"), na);
+    if (g_hw.gpu_ok) ImGui::Text("%s  %d C", tr("GPU temperature"), g_hw.gpu_c);
+    else ImGui::Text("%s  %s", tr("GPU temperature"), na);
+    if (g_hw.cpu_ok) ImGui::Text("%s  %d C", tr("CPU temperature"), g_hw.cpu_c);
+    else ImGui::Text("%s  %s", tr("CPU temperature"), na);
     ImGui::Unindent(px(8));
     ImGui::PopFont();
 }
@@ -1092,6 +1228,22 @@ void mask_from_fill(const std::vector<uint8_t>& fill, int w, int h, PadTex& out)
     out.tried = true;
 }
 
+void mask_from_fill_full(const std::vector<uint8_t>& fill, int w, int h, PadTex& out)
+{
+    std::vector<uint8_t> mask((size_t)w * h * 4, 0);
+    for (int i = 0; i < w * h; i++) {
+        if (!fill[(size_t)i]) continue;
+        mask[(size_t)i * 4 + 0] = 255;
+        mask[(size_t)i * 4 + 1] = 255;
+        mask[(size_t)i * 4 + 2] = 255;
+        mask[(size_t)i * 4 + 3] = 255;
+    }
+    out.w = w;
+    out.h = h;
+    out.tex = art_texture(mask, w, h);
+    out.tried = true;
+}
+
 bool flood_fill(const std::vector<uint8_t>& src, int w, int h, int sx, int sy, std::vector<uint8_t>& fill)
 {
     if (!find_seed(src, w, h, &sx, &sy)) return false;
@@ -1152,7 +1304,8 @@ void make_bumper_mask(const std::vector<uint8_t>& src, int w, int h, float u, fl
 {
     std::vector<uint8_t> fill;
     if (!flood_fill(src, w, h, (int)(u * w), (int)(v * h), fill)) return;
-    mask_from_fill(fill, w, h, out);
+    dilate_fill(fill, w, h);
+    mask_from_fill_full(fill, w, h, out);
 }
 
 void make_button_mask(const std::vector<uint8_t>& src, int w, int h, float u, float v, PadTex& out)
@@ -1229,7 +1382,6 @@ void make_xbox_dpad_masks(const std::vector<uint8_t>& src, int w, int h, PadTex*
 {
     std::vector<uint8_t> fill;
     if (!flood_fill(src, w, h, (int)(0.3974f * w), (int)(0.5358f * h), fill)) return;
-    dilate_fill(fill, w, h);
     /* pad_xbox.png dish lines: L/R top y=722, L/R bottom y=789,
      * U/D left x=715, U/D right x=782. Center square is x=716..781, y=723..788. */
     const DpadArm arms[4] = {
@@ -1435,7 +1587,8 @@ void mask_from_layer_half(const std::vector<uint8_t>& rgba, int w, int h, bool r
             if (solid[(size_t)y * w + x]) fill[(size_t)y * w + x] = 1;
         }
     }
-    mask_from_fill(fill, w, h, out);
+    dilate_fill(fill, w, h);
+    mask_from_fill_full(fill, w, h, out);
 }
 
 void erode_fill(std::vector<uint8_t>& fill, int w, int h)
@@ -1636,7 +1789,9 @@ void fill_top_led_band(const std::vector<uint8_t>& rgba, int w, int h, std::vect
         }
     }
     const int side = std::max(28, (x1 - x0) / 5);
+    const int bot_cut = y1 - std::max(6, (y1 - y0) / 10);
     for (int y = 0; y < h; y++) {
+        if (y > bot_cut) continue;
         for (int x = 0; x < w; x++) {
             const size_t i = (size_t)y * w + x;
             if (exterior[i] || cavity[i]) continue;
@@ -1727,7 +1882,7 @@ void texture_from_led_layer(const std::vector<uint8_t>& rgba, int w, int h, PadT
     if (family == 4 && out.tex) {
         soften_led_alpha(out);
         if (front) mirror_led_texture(out);
-        fade_pad_led(out, !front, front ? 0.18f : 0.28f);
+        fade_pad_led(out, !front, front ? 0.18f : 0.55f);
     }
 }
 
@@ -1799,7 +1954,7 @@ void led_fallback_top(const std::vector<uint8_t>& rgba, int w, int h, int family
         texture_from_glow(fill, w, h, out, 1);
         if (out.tex) {
             soften_led_alpha(out);
-            fade_pad_led(out, true, 0.28f);
+            fade_pad_led(out, true, 0.55f);
         }
         return;
     }
@@ -2164,6 +2319,7 @@ ImGuiID g_touch_btn_id = 0;
 ImGuiID g_reset_btn_id = 0;
 ImGuiID g_chip_left_bottom = 0;
 ImGuiID g_chip_right_bottom = 0;
+ImGuiID g_center_focus_prev = 0;
 ImGuiID g_lb_preset_id[9] = {};
 ImGuiID g_lb_hex_id = 0;
 ImGuiID g_lb_hexbtn_id = 0;
@@ -2971,6 +3127,8 @@ void draw_controller(const Fonts& fonts, float s)
             if (ids[i] == 9) amount = std::max(amount, live.trig[1]);
             draw_mask_uv(dl, g_top_mask[g_family][i], top0, top1, uv0, uv1, amount);
         }
+        if (g_pad_top[g_family].tex)
+            dl->AddImage(g_pad_top[g_family].tex->GetTexRef(), top0, top1, uv0, uv1, IM_COL32(236, 236, 240, 255));
     }
 
     for (int id = 0; id < 16; id++) {
@@ -3008,11 +3166,11 @@ void draw_controller(const Fonts& fonts, float s)
                     const float pad = rad * sprite_px + 3.0f;
                     float sx = 0, sy = 0;
                     const float* trap = g_touch_trap[g_family];
-                    if (g_family == 4 && trap[1] > trap[0] && trap[3] > trap[2] && trap[5] > trap[4]) {
+                    if ((g_family == 3 || g_family == 4) && trap[1] > trap[0] && trap[3] > trap[2] && trap[5] > trap[4]) {
                         const float fy = std::clamp(y, 0.0f, 1.0f);
                         const float left = trap[2] + (trap[4] - trap[2]) * fy + pad;
                         const float right = trap[3] + (trap[5] - trap[3]) * fy - pad;
-                        const float top = trap[0] + pad;
+                        const float top = trap[0] + pad + (g_family == 3 ? pad * 2.0f : 0.0f);
                         const float bot = trap[1] - pad;
                         sx = left + std::clamp(x, 0.0f, 1.0f) * std::max(1.0f, right - left);
                         sy = top + fy * std::max(1.0f, bot - top);
@@ -3180,6 +3338,22 @@ void draw_controller(const Fonts& fonts, float s)
         }
         ImGui::SetCursorScreenPos(ImVec2(after_dia.x, after_dia.y + stack_h));
         ImGui::Dummy(ImVec2(0, 0));
+    }
+    if (g_edit && inside && !g_lb_picker) {
+        const ImGuiID focus = ImGui::GetFocusID();
+        const bool was_center = g_center_focus_prev == g_lb_check_id || g_center_focus_prev == g_touch_btn_id ||
+                                g_center_focus_prev == g_reset_btn_id;
+        if (was_center && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false) && g_chip_left_bottom) {
+            ImGui::SetFocusID(g_chip_left_bottom, ImGui::GetCurrentWindow());
+            ImGui::NavMoveRequestCancel();
+        } else if (was_center && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false) && g_chip_right_bottom) {
+            ImGui::SetFocusID(g_chip_right_bottom, ImGui::GetCurrentWindow());
+            ImGui::NavMoveRequestCancel();
+        }
+        const ImGuiID now = ImGui::GetFocusID();
+        g_center_focus_prev = (now == g_lb_check_id || now == g_touch_btn_id || now == g_reset_btn_id) ? now : 0;
+    } else {
+        g_center_focus_prev = 0;
     }
     if (!inside) ImGui::EndDisabled();
     draw_light_picker(s);
