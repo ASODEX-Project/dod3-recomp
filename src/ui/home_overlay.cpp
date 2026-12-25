@@ -1144,6 +1144,16 @@ void drop_stray_fill(std::vector<uint8_t>& fill, int w, int h)
     fill.swap(next);
 }
 
+void erode_fill(std::vector<uint8_t>& fill, int w, int h);
+
+void make_bumper_mask(const std::vector<uint8_t>& src, int w, int h, float u, float v, PadTex& out)
+{
+    std::vector<uint8_t> fill;
+    if (!flood_fill(src, w, h, (int)(u * w), (int)(v * h), fill)) return;
+    erode_fill(fill, w, h);
+    mask_from_fill(fill, w, h, out);
+}
+
 void make_button_mask(const std::vector<uint8_t>& src, int w, int h, float u, float v, PadTex& out)
 {
     std::vector<uint8_t> fill;
@@ -1410,6 +1420,8 @@ void fill_outline(const std::vector<uint8_t>& rgba, int w, int h, std::vector<ui
 
 void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& out, int radius = 3);
 
+void erode_fill(std::vector<uint8_t>& fill, int w, int h);
+
 void mask_from_layer_half(const std::vector<uint8_t>& rgba, int w, int h, bool right, PadTex& out)
 {
     std::vector<uint8_t> solid;
@@ -1422,8 +1434,22 @@ void mask_from_layer_half(const std::vector<uint8_t>& rgba, int w, int h, bool r
             if (solid[(size_t)y * w + x]) fill[(size_t)y * w + x] = 1;
         }
     }
-    dilate_mask(fill, w, h, 1);
-    texture_from_glow(fill, w, h, out);
+    erode_fill(fill, w, h);
+    erode_fill(fill, w, h);
+    mask_from_fill(fill, w, h, out);
+}
+
+void erode_fill(std::vector<uint8_t>& fill, int w, int h)
+{
+    std::vector<uint8_t> next = fill;
+    for (int y = 1; y < h - 1; y++) {
+        for (int x = 1; x < w - 1; x++) {
+            const size_t i = (size_t)y * w + x;
+            if (!fill[i]) continue;
+            if (!fill[i - 1] || !fill[i + 1] || !fill[i - w] || !fill[i + w]) next[i] = 0;
+        }
+    }
+    fill.swap(next);
 }
 
 void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& out, int radius)
@@ -1535,24 +1561,54 @@ void trim_top_led(std::vector<uint8_t>& fill, int w, int h, int family)
         }
     }
     if (x1 < x0) return;
-    const int side = std::max(10, (x1 - x0) / 28);
-    const int top_cut = y0 + std::max(16, (y1 - y0) / 7);
-    const int bot_keep = y1 - std::max(14, (y1 - y0) / 8);
-    for (int y = 0; y < h; y++) {
-        int lo = w, hi = -1;
-        for (int x = 0; x < w; x++) {
-            if (!fill[(size_t)y * w + x]) continue;
-            if (x < lo) lo = x;
-            if (x > hi) hi = x;
-        }
-        if (hi < lo) continue;
-        const bool bottom = y >= bot_keep;
-        for (int x = 0; x < w; x++) {
-            if (!fill[(size_t)y * w + x]) continue;
-            if (y < top_cut) fill[(size_t)y * w + x] = 0;
-            else if (!bottom && x > lo + side && x < hi - side) fill[(size_t)y * w + x] = 0;
+    const int side = std::max(18, (x1 - x0) / 7);
+    std::vector<uint8_t> arc = fill;
+    for (int y = 1; y < h - 1; y++) {
+        for (int x = 1; x < w - 1; x++) {
+            const size_t i = (size_t)y * w + x;
+            if (!fill[i]) continue;
+            const bool end = x <= x0 + side || x >= x1 - side;
+            const bool rim = !fill[i - 1] || !fill[i + 1] || !fill[i - w] || !fill[i + w];
+            if (!end || !rim) arc[i] = 0;
         }
     }
+    fill.swap(arc);
+    dilate_mask(fill, w, h, 1);
+}
+
+void fade_led_alpha(std::vector<uint8_t>& tex, int w, int h, bool from_top, float portion)
+{
+    int y0 = h, y1 = -1;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (tex[((size_t)y * w + x) * 4 + 3] < 8) continue;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+        }
+    }
+    if (y1 <= y0) return;
+    const int span = std::max(1, y1 - y0);
+    const int fade = std::max(2, (int)(span * portion));
+    for (int y = y0; y <= y1; y++) {
+        float k = 1.0f;
+        if (from_top && y < y0 + fade) k = (float)(y - y0) / (float)fade;
+        if (!from_top && y > y1 - fade) k = (float)(y1 - y) / (float)fade;
+        if (k >= 0.999f) continue;
+        if (k < 0.0f) k = 0.0f;
+        for (int x = 0; x < w; x++) {
+            uint8_t& a = tex[((size_t)y * w + x) * 4 + 3];
+            a = (uint8_t)(a * k + 0.5f);
+        }
+    }
+}
+
+void fade_pad_led(PadTex& tex, bool from_top, float portion)
+{
+    if (!tex.tex || !tex.tex->Pixels) return;
+    std::vector<uint8_t> px(tex.tex->Pixels, tex.tex->Pixels + (size_t)tex.tex->Width * tex.tex->Height * 4);
+    fade_led_alpha(px, tex.tex->Width, tex.tex->Height, from_top, portion);
+    memcpy(tex.tex->Pixels, px.data(), px.size());
+    if (tex.tex->Status == ImTextureStatus_OK) tex.tex->SetStatus(ImTextureStatus_WantUpdates);
 }
 
 void texture_from_led_layer(const std::vector<uint8_t>& rgba, int w, int h, PadTex& out, bool front, int family)
@@ -1564,6 +1620,7 @@ void texture_from_led_layer(const std::vector<uint8_t>& rgba, int w, int h, PadT
     const bool thin = family == 4;
     dilate_mask(fill, w, h, thin ? 0 : (front ? 1 : 2));
     texture_from_glow(fill, w, h, out, thin ? 1 : (front ? 2 : 3));
+    if (family == 4 && out.tex) fade_pad_led(out, !front, front ? 0.18f : 0.28f);
 }
 
 /* Used when a layer PNG does not decode. The front and top sprites already
@@ -1617,6 +1674,7 @@ void led_fallback_front(const std::vector<uint8_t>& rgba, int w, int h, int fami
     if (filled < 20) return;
     if (family != 4) dilate_mask(fill, w, h, 1);
     texture_from_glow(fill, w, h, out, 2);
+    if (family == 4 && out.tex) fade_pad_led(out, false, 0.18f);
 }
 
 void led_fallback_top(const std::vector<uint8_t>& rgba, int w, int h, int family, PadTex& out)
@@ -1627,6 +1685,7 @@ void led_fallback_top(const std::vector<uint8_t>& rgba, int w, int h, int family
     if (family == 4) {
         trim_top_led(fill, w, h, family);
         texture_from_glow(fill, w, h, out, 1);
+        if (out.tex) fade_pad_led(out, true, 0.28f);
         return;
     }
     dilate_mask(fill, w, h, 2);
@@ -1771,11 +1830,11 @@ void ensure_pad_masks(int family)
         /* The front sprite already encloses L1/R1. Use that fill if the layer mask was not built. */
         if (!g_front_mask[family][10].tex) {
             const Mark m = ctrl_mark(family, 10);
-            make_button_mask(rgba, fw, fh, m.u, m.v, g_front_mask[family][10]);
+            make_bumper_mask(rgba, fw, fh, m.u, m.v, g_front_mask[family][10]);
         }
         if (!g_front_mask[family][11].tex) {
             const Mark m = ctrl_mark(family, 11);
-            make_button_mask(rgba, fw, fh, m.u, m.v, g_front_mask[family][11]);
+            make_bumper_mask(rgba, fw, fh, m.u, m.v, g_front_mask[family][11]);
         }
         size_t touch_n = 0;
         std::vector<uint8_t> touch_rgba;
@@ -2459,6 +2518,7 @@ void draw_light_picker(float s)
     g_lb_hex_id = ImGui::GetItemID();
     if (ImGui::IsItemActivated() || (ImGui::IsItemFocused() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown)))
         g_lb_hexpad = true;
+    focus_ring();
     ImGui::SameLine();
     if (ImGui::Button("HEX", ImVec2(px(42), 0))) g_lb_hexpad = true;
     g_lb_hexbtn_id = ImGui::GetItemID();
@@ -2784,13 +2844,15 @@ void draw_controller(const Fonts& fonts, float s)
         if (gp && SDL_GetGamepadButton(gp, SDL_GAMEPAD_BUTTON_TOUCHPAD))
             draw_mask_uv(dl, g_touch_mask[g_family], img_min, img_min + img_size, front_uv0, front_uv1, 1.0f);
     }
-    if (g_pad_face[g_family].tex)
-        dl->AddImage(g_pad_face[g_family].tex->GetTexRef(), img_min, img_min + img_size, front_uv0, front_uv1,
-                     IM_COL32(236, 236, 240, 255));
-    /* Front bumpers sit above the face art so the crimson highlight stays visible. */
+    /* Bumper fill stays under the white outline so the wireframe stays sharp. */
     for (int id = 10; id <= 11; id++)
         draw_mask_uv(dl, g_front_mask[g_family][id], img_min, img_min + img_size, front_uv0, front_uv1,
                      hot[id] ? 1.0f : 0.0f);
+    if (tex)
+        dl->AddImage(tex->GetTexRef(), img_min, img_min + img_size, front_uv0, front_uv1, IM_COL32(236, 236, 240, 255));
+    if (g_pad_face[g_family].tex)
+        dl->AddImage(g_pad_face[g_family].tex->GetTexRef(), img_min, img_min + img_size, front_uv0, front_uv1,
+                     IM_COL32(236, 236, 240, 255));
     if ((g_family == 3 || g_family == 4) && inside && !g_edit) {
         if (SDL_Gamepad* gp = pad0()) {
             const int pads = SDL_GetNumGamepadTouchpads(gp);
