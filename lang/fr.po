@@ -2160,7 +2160,23 @@ msgid "Unknown"
 msgstr "Inconnu"
 
 #: src/ui/home_overlay.cpp
+msgid "Left / Right: choose | A: confirm | B: cancel"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Left / Right: choose | B: confirm | A: cancel"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Left / Right: choose | X: confirm | O: cancel"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "A: remap | Y + Up: finish | B x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "B: remap | X + Up: finish | A x2: exit"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
@@ -2168,7 +2184,23 @@ msgid "X: remap | Triangle + Up: finish | O x2: exit"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "Test the buttons | Y + Up: edit | B x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Test the buttons | X + Up: edit | A x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Test the buttons | Triangle + Up: edit | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press B again to leave the Gamepad category"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press A again to leave the Gamepad category"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
@@ -2176,7 +2208,23 @@ msgid "Press Circle again to leave the Gamepad category"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "Press B again to return to the tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press A again to return to the tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Press Circle again to return to the tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "LB / RB: tabs | A: enter | B: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "L / R: tabs | B: enter | A: close"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
@@ -2185,6 +2233,14 @@ msgstr ""
 
 #: src/ui/home_overlay.cpp
 msgid "X: remap | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "A: select | B x2: tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "B: select | A x2: tabs"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
@@ -2256,6 +2312,10 @@ msgid "In play: Intoner Mode > low health > normal color; off leaves the control
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "Blink in Intoner Mode"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Blink on low HP"
 msgstr ""
 
@@ -2286,6 +2346,10 @@ msgstr ""
 #: src/ui/home_overlay.cpp
 msgid "Edit bindings"
 msgstr ""
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
+msgid "Auto"
+msgstr "Auto"
 
 #: src/ui/home_overlay.cpp
 msgid "Press a controller button. Esc cancels."
@@ -2428,10 +2492,6 @@ msgstr "Langue du lanceur"
 #: src/ui/launcher.cpp
 msgid "This launcher's and the setup's own text. Auto follows the system's language."
 msgstr "Les textes de ce lanceur et de l'installateur. Auto suit la langue du système."
-
-#: src/ui/launcher.cpp src/ui/settings_menu.cpp
-msgid "Auto"
-msgstr "Auto"
 
 #: src/ui/launcher.cpp
 msgid "Trophy Pop-ups"
