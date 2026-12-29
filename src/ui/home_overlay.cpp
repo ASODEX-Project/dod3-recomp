@@ -19,6 +19,9 @@ extern "C" int rsx_vulkan_engine_cursor(float* x, float* y, unsigned* buttons);
 #endif
 #if defined(__linux__)
 #include <dirent.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
+#include <sys/types.h>
 #endif
 
 #include "app_version.h"
@@ -54,7 +57,6 @@ extern "C" int rsx_vulkan_engine_cursor(float* x, float* y, unsigned* buttons);
 #include <ctime>
 #if defined(__linux__)
 #include <strings.h>
-#include <sys/statvfs.h>
 #include <fstream>
 #endif
 #include <filesystem>
@@ -112,6 +114,9 @@ int g_family = 1;
 int g_capture = -1;          /* game button waiting for a replacement, or -1 */
 bool g_capture_ready = false;
 uint16_t g_pad_prev = 0;
+uint16_t g_pad_pressed = 0; /* edge bits for this frame, saved before g_pad_prev advances */
+bool g_nav_left_edge = false;
+bool g_nav_right_edge = false;
 bool g_prev_interactive = false;
 bool g_draw_cursor = false;
 dod3setup::TrophiesPanel g_trophies;
@@ -568,6 +573,8 @@ void enter_category()
 {
     g_circle_tap_us = 0;
     g_confirm_hold = true;
+    /* Status is a passive readout. Cross and click stay on the tab bar. */
+    if (g_tab == kStatus) return;
     if (g_tab == kController) {
         g_nav = kNavGamepadActive;
         g_focus_tab = -1;
@@ -699,6 +706,22 @@ void take_focus(int tab)
     g_focus_tab = -1;
 }
 
+bool nav_left_pressed()
+{
+    if (g_nav_left_edge) return true;
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false)) return true;
+    ImGuiContext* nav = ImGui::GetCurrentContext();
+    return nav && nav->NavMoveSubmitted && nav->NavMoveDir == ImGuiDir_Left;
+}
+
+bool nav_right_pressed()
+{
+    if (g_nav_right_edge) return true;
+    if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false)) return true;
+    ImGuiContext* nav = ImGui::GetCurrentContext();
+    return nav && nav->NavMoveSubmitted && nav->NavMoveDir == ImGuiDir_Right;
+}
+
 void overlay_cursor(bool open)
 {
     static int saved_capture = -1;
@@ -715,7 +738,9 @@ void overlay_cursor(bool open)
 
 struct HwSample {
     bool ram_ok = false, disk_ok = false, cpu_ok = false, gpu_ok = false;
-    double ram_used = 0, ram_total = 0, disk_used = 0, disk_total = 0;
+    bool cpu_pct_ok = false, gpu_pct_ok = false, ram_pct_ok = false;
+    double ram_used = 0, ram_total = 0;
+    int ram_pct = 0, disk_pct = 0, cpu_pct = 0, gpu_pct = 0;
     int cpu_c = 0, gpu_c = 0;
     uint64_t at_us = 0;
 };
@@ -753,29 +778,243 @@ int linux_gpu_temp()
     }
     return -1;
 }
+
+int linux_gpu_busy()
+{
+    for (int card = 0; card < 4; card++) {
+        int busy = -1;
+        const std::string path = "/sys/class/drm/card" + std::to_string(card) + "/device/gpu_busy_percent";
+        if (read_int_file(path, &busy) && busy >= 0 && busy <= 100) return busy;
+    }
+    return -1;
+}
+
+bool linux_cpu_times(uint64_t* idle, uint64_t* total)
+{
+    std::ifstream in("/proc/stat");
+    std::string cpu;
+    uint64_t user = 0, nice = 0, system = 0, idle_t = 0, iowait = 0, irq = 0, softirq = 0, steal = 0;
+    if (!(in >> cpu >> user >> nice >> system >> idle_t >> iowait >> irq >> softirq >> steal) || cpu != "cpu")
+        return false;
+    *idle = idle_t + iowait;
+    *total = user + nice + system + idle_t + iowait + irq + softirq + steal;
+    return *total > 0;
+}
+
+bool linux_disk_io_ticks(uint64_t* ticks)
+{
+    struct stat st {};
+    if (stat(".", &st) != 0) return false;
+    const unsigned maj = major(st.st_dev), min = minor(st.st_dev);
+    std::ifstream in("/proc/diskstats");
+    unsigned dmaj = 0, dmin = 0;
+    std::string name;
+    uint64_t fields[11] = {};
+    uint64_t fallback = 0;
+    bool have_fallback = false;
+    while (in >> dmaj >> dmin >> name) {
+        bool ok = true;
+        for (int i = 0; i < 11; i++) {
+            if (!(in >> fields[i])) {
+                ok = false;
+                break;
+            }
+        }
+        if (!ok) break;
+        /* fields[9] is io_ticks: milliseconds spent doing I/O. */
+        if (dmaj == maj && dmin == min) {
+            *ticks = fields[9];
+            return true;
+        }
+        if (!have_fallback && dmin == 0) {
+            fallback = fields[9];
+            have_fallback = true;
+        }
+        in.ignore(256, '\n');
+    }
+    if (have_fallback) {
+        *ticks = fallback;
+        return true;
+    }
+    return false;
+}
 #endif
 
 #ifdef _WIN32
+struct NvmlUtilization {
+    unsigned gpu;
+    unsigned memory;
+};
+
+HMODULE g_nvml = nullptr;
+bool g_nvml_tried = false;
+void* g_nvml_dev = nullptr;
+using NvmlInitFn = int (*)();
+using NvmlHandleFn = int (*)(unsigned, void**);
+using NvmlTempFn = int (*)(void*, int, unsigned*);
+using NvmlUtilFn = int (*)(void*, NvmlUtilization*);
+NvmlTempFn g_nvml_temp = nullptr;
+NvmlUtilFn g_nvml_util = nullptr;
+
+bool nvml_ready()
+{
+    if (g_nvml_tried) return g_nvml_dev != nullptr;
+    g_nvml_tried = true;
+    g_nvml = LoadLibraryA("nvml.dll");
+    if (!g_nvml) return false;
+    auto init = (NvmlInitFn)GetProcAddress(g_nvml, "nvmlInit_v2");
+    auto handle = (NvmlHandleFn)GetProcAddress(g_nvml, "nvmlDeviceGetHandleByIndex_v2");
+    g_nvml_temp = (NvmlTempFn)GetProcAddress(g_nvml, "nvmlDeviceGetTemperature");
+    g_nvml_util = (NvmlUtilFn)GetProcAddress(g_nvml, "nvmlDeviceGetUtilizationRates");
+    if (!init || !handle || init() != 0) return false;
+    if (handle(0, &g_nvml_dev) != 0) g_nvml_dev = nullptr;
+    return g_nvml_dev != nullptr;
+}
+
 int windows_gpu_temp()
 {
-    HMODULE nvml = LoadLibraryA("nvml.dll");
-    if (!nvml) return -1;
-    using InitFn = int (*)();
-    using HandleFn = int (*)(unsigned, void**);
-    using TempFn = int (*)(void*, int, unsigned*);
-    auto init = (InitFn)GetProcAddress(nvml, "nvmlInit_v2");
-    auto handle = (HandleFn)GetProcAddress(nvml, "nvmlDeviceGetHandleByIndex_v2");
-    auto temp = (TempFn)GetProcAddress(nvml, "nvmlDeviceGetTemperature");
-    int out = -1;
-    if (init && handle && temp && init() == 0) {
-        void* dev = nullptr;
-        unsigned c = 0;
-        if (handle(0, &dev) == 0 && temp(dev, 0, &c) == 0 && c > 0 && c < 125) out = (int)c;
+    if (!nvml_ready() || !g_nvml_temp) return -1;
+    unsigned c = 0;
+    if (g_nvml_temp(g_nvml_dev, 0, &c) == 0 && c > 0 && c < 125) return (int)c;
+    return -1;
+}
+
+int windows_gpu_busy()
+{
+    if (!nvml_ready() || !g_nvml_util) return -1;
+    NvmlUtilization rates{};
+    if (g_nvml_util(g_nvml_dev, &rates) != 0 || rates.gpu > 100) return -1;
+    return (int)rates.gpu;
+}
+
+using PdhOpenFn = long (*)(const char*, uintptr_t, void**);
+using PdhAddFn = long (*)(void*, const char*, uintptr_t, void**);
+using PdhCollectFn = long (*)(void*);
+struct PdhValue {
+    unsigned status;
+    double value;
+};
+using PdhGetFn = long (*)(void*, unsigned, unsigned*, PdhValue*);
+
+void* g_pdh_query = nullptr;
+void* g_pdh_counter = nullptr;
+bool g_pdh_tried = false;
+PdhCollectFn g_pdh_collect = nullptr;
+PdhGetFn g_pdh_get = nullptr;
+bool g_pdh_primed = false;
+
+bool pdh_ready()
+{
+    if (g_pdh_tried) return g_pdh_query && g_pdh_counter;
+    g_pdh_tried = true;
+    HMODULE pdh = LoadLibraryA("pdh.dll");
+    if (!pdh) return false;
+    auto open = (PdhOpenFn)GetProcAddress(pdh, "PdhOpenQueryA");
+    auto add = (PdhAddFn)GetProcAddress(pdh, "PdhAddCounterA");
+    g_pdh_collect = (PdhCollectFn)GetProcAddress(pdh, "PdhCollectQueryData");
+    g_pdh_get = (PdhGetFn)GetProcAddress(pdh, "PdhGetFormattedCounterValue");
+    if (!open || !add || !g_pdh_collect || !g_pdh_get) return false;
+    if (open(nullptr, 0, &g_pdh_query) != 0) return false;
+    if (add(g_pdh_query, "\\PhysicalDisk(_Total)\\% Disk Time", 0, &g_pdh_counter) != 0) {
+        g_pdh_counter = nullptr;
+        return false;
     }
-    FreeLibrary(nvml);
-    return out;
+    g_pdh_collect(g_pdh_query);
+    return true;
+}
+
+int windows_disk_busy()
+{
+    if (!pdh_ready()) return -1;
+    if (g_pdh_collect(g_pdh_query) != 0) return -1;
+    if (!g_pdh_primed) {
+        g_pdh_primed = true;
+        return -1;
+    }
+    PdhValue value{};
+    unsigned type = 0;
+    /* PDH_FMT_DOUBLE */
+    if (g_pdh_get(g_pdh_counter, 0x00000200, &type, &value) != 0) return -1;
+    int pct = (int)(value.value + 0.5);
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    return pct;
+}
+
+uint64_t filetime_u64(const FILETIME& ft)
+{
+    return ((uint64_t)ft.dwHighDateTime << 32) | ft.dwLowDateTime;
+}
+
+bool windows_cpu_times(uint64_t* idle, uint64_t* total)
+{
+    FILETIME idle_ft{}, kernel_ft{}, user_ft{};
+    if (!GetSystemTimes(&idle_ft, &kernel_ft, &user_ft)) return false;
+    *idle = filetime_u64(idle_ft);
+    *total = filetime_u64(kernel_ft) + filetime_u64(user_ft);
+    return *total > 0;
 }
 #endif
+
+int g_cpu_pct_prev_ok = 0;
+uint64_t g_cpu_idle_prev = 0, g_cpu_total_prev = 0;
+int g_disk_ticks_prev_ok = 0;
+uint64_t g_disk_ticks_prev = 0, g_disk_at_us = 0;
+
+int sample_cpu_pct()
+{
+    uint64_t idle = 0, total = 0;
+#ifdef _WIN32
+    if (!windows_cpu_times(&idle, &total)) return -1;
+#elif defined(__linux__)
+    if (!linux_cpu_times(&idle, &total)) return -1;
+#else
+    return -1;
+#endif
+    int pct = -1;
+    if (g_cpu_pct_prev_ok && total > g_cpu_total_prev) {
+        const uint64_t didle = idle - g_cpu_idle_prev;
+        const uint64_t dtotal = total - g_cpu_total_prev;
+        if (dtotal > 0) {
+            const uint64_t busy = dtotal > didle ? dtotal - didle : 0;
+            pct = (int)((busy * 100 + dtotal / 2) / dtotal);
+            if (pct < 0) pct = 0;
+            if (pct > 100) pct = 100;
+        }
+    }
+    g_cpu_idle_prev = idle;
+    g_cpu_total_prev = total;
+    g_cpu_pct_prev_ok = 1;
+    return pct;
+}
+
+int sample_disk_pct(uint64_t now)
+{
+#ifdef _WIN32
+    (void)now;
+    return windows_disk_busy();
+#elif defined(__linux__)
+    uint64_t ticks = 0;
+    if (!linux_disk_io_ticks(&ticks)) return -1;
+    int pct = -1;
+    if (g_disk_ticks_prev_ok && now > g_disk_at_us) {
+        const uint64_t dt_ms = (now - g_disk_at_us) / 1000;
+        if (dt_ms > 0) {
+            const uint64_t dticks = ticks >= g_disk_ticks_prev ? ticks - g_disk_ticks_prev : 0;
+            pct = (int)((dticks * 100 + dt_ms / 2) / dt_ms);
+            if (pct < 0) pct = 0;
+            if (pct > 100) pct = 100;
+        }
+    }
+    g_disk_ticks_prev = ticks;
+    g_disk_at_us = now;
+    g_disk_ticks_prev_ok = 1;
+    return pct;
+#else
+    (void)now;
+    return -1;
+#endif
+}
 
 void poll_hardware()
 {
@@ -783,24 +1022,26 @@ void poll_hardware()
     if (g_hw.at_us && now - g_hw.at_us < 1800000) return;
     g_hw.at_us = now;
     g_hw.ram_ok = g_hw.disk_ok = g_hw.cpu_ok = g_hw.gpu_ok = false;
+    g_hw.ram_pct_ok = g_hw.cpu_pct_ok = g_hw.gpu_pct_ok = false;
 #ifdef _WIN32
     MEMORYSTATUSEX mem{};
     mem.dwLength = sizeof mem;
     if (GlobalMemoryStatusEx(&mem) && mem.ullTotalPhys) {
         g_hw.ram_total = mem.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
         g_hw.ram_used = (mem.ullTotalPhys - mem.ullAvailPhys) / (1024.0 * 1024.0 * 1024.0);
+        g_hw.ram_pct = (int)mem.dwMemoryLoad;
         g_hw.ram_ok = true;
-    }
-    ULARGE_INTEGER free_b{}, total_b{}, total_free{};
-    if (GetDiskFreeSpaceExW(L".", &free_b, &total_b, &total_free) && total_b.QuadPart) {
-        g_hw.disk_total = total_b.QuadPart / (1024.0 * 1024.0 * 1024.0);
-        g_hw.disk_used = (total_b.QuadPart - total_free.QuadPart) / (1024.0 * 1024.0 * 1024.0);
-        g_hw.disk_ok = true;
+        g_hw.ram_pct_ok = true;
     }
     const int gpu = windows_gpu_temp();
     if (gpu > 0) {
         g_hw.gpu_c = gpu;
         g_hw.gpu_ok = true;
+    }
+    const int gpu_pct = windows_gpu_busy();
+    if (gpu_pct >= 0) {
+        g_hw.gpu_pct = gpu_pct;
+        g_hw.gpu_pct_ok = true;
     }
 #elif defined(__linux__)
     std::ifstream mem("/proc/meminfo");
@@ -814,15 +1055,11 @@ void poll_hardware()
     if (total_kb > 0) {
         g_hw.ram_total = total_kb / (1024.0 * 1024.0);
         g_hw.ram_used = (total_kb - avail_kb) / (1024.0 * 1024.0);
+        g_hw.ram_pct = (int)(((total_kb - avail_kb) * 100 + total_kb / 2) / total_kb);
+        if (g_hw.ram_pct < 0) g_hw.ram_pct = 0;
+        if (g_hw.ram_pct > 100) g_hw.ram_pct = 100;
         g_hw.ram_ok = true;
-    }
-    struct statvfs vfs {};
-    if (statvfs(".", &vfs) == 0 && vfs.f_blocks) {
-        const double total = (double)vfs.f_blocks * vfs.f_frsize;
-        const double free_b = (double)vfs.f_bavail * vfs.f_frsize;
-        g_hw.disk_total = total / (1024.0 * 1024.0 * 1024.0);
-        g_hw.disk_used = (total - free_b) / (1024.0 * 1024.0 * 1024.0);
-        g_hw.disk_ok = true;
+        g_hw.ram_pct_ok = true;
     }
     const int cpu = linux_cpu_temp();
     if (cpu > 0) {
@@ -834,7 +1071,22 @@ void poll_hardware()
         g_hw.gpu_c = gpu;
         g_hw.gpu_ok = true;
     }
+    const int gpu_pct = linux_gpu_busy();
+    if (gpu_pct >= 0) {
+        g_hw.gpu_pct = gpu_pct;
+        g_hw.gpu_pct_ok = true;
+    }
 #endif
+    const int cpu_pct = sample_cpu_pct();
+    if (cpu_pct >= 0) {
+        g_hw.cpu_pct = cpu_pct;
+        g_hw.cpu_pct_ok = true;
+    }
+    const int disk_pct = sample_disk_pct(now);
+    if (disk_pct >= 0) {
+        g_hw.disk_pct = disk_pct;
+        g_hw.disk_ok = true;
+    }
 }
 
 void draw_status(const Fonts& fonts, float s, int api)
@@ -877,14 +1129,24 @@ void draw_status(const Fonts& fonts, float s, int api)
     ImGui::Text("%s  %s", tr("Cheats"), dod3_cheats_any() ? tr("On") : tr("Off"));
     poll_hardware();
     const char* na = tr("n/a");
-    if (g_hw.ram_ok) ImGui::Text("%s  %.1f / %.1f GB", tr("RAM"), g_hw.ram_used, g_hw.ram_total);
+    if (g_hw.ram_ok && g_hw.ram_pct_ok)
+        ImGui::Text("%s  %d%% (%.1f / %.1f %s)", tr("RAM"), g_hw.ram_pct, g_hw.ram_used, g_hw.ram_total, tr("GB"));
+    else if (g_hw.ram_ok)
+        ImGui::Text("%s  %.1f / %.1f %s", tr("RAM"), g_hw.ram_used, g_hw.ram_total, tr("GB"));
     else ImGui::Text("%s  %s", tr("RAM"), na);
-    if (g_hw.disk_ok) ImGui::Text("%s  %.1f / %.1f GB", tr("Disk"), g_hw.disk_used, g_hw.disk_total);
+    if (g_hw.disk_ok) ImGui::Text("%s  %d%%", tr("Disk"), g_hw.disk_pct);
     else ImGui::Text("%s  %s", tr("Disk"), na);
-    if (g_hw.gpu_ok) ImGui::Text("%s  %d C", tr("GPU temperature"), g_hw.gpu_c);
-    else ImGui::Text("%s  %s", tr("GPU temperature"), na);
-    if (g_hw.cpu_ok) ImGui::Text("%s  %d C", tr("CPU temperature"), g_hw.cpu_c);
-    else ImGui::Text("%s  %s", tr("CPU temperature"), na);
+    if (g_hw.gpu_ok && g_hw.gpu_pct_ok)
+        ImGui::Text("%s  %d C (%d%%)", tr("GPU"), g_hw.gpu_c, g_hw.gpu_pct);
+    else if (g_hw.gpu_ok) ImGui::Text("%s  %d C", tr("GPU"), g_hw.gpu_c);
+    else if (g_hw.gpu_pct_ok) ImGui::Text("%s  %d%%", tr("GPU"), g_hw.gpu_pct);
+    else ImGui::Text("%s  %s", tr("GPU"), na);
+    if (g_hw.cpu_pct_ok && g_hw.cpu_ok)
+        ImGui::Text("%s  %d%% (%d C)", tr("CPU"), g_hw.cpu_pct, g_hw.cpu_c);
+    else if (g_hw.cpu_pct_ok)
+        ImGui::Text("%s  %d%% (%s)", tr("CPU"), g_hw.cpu_pct, na);
+    else if (g_hw.cpu_ok) ImGui::Text("%s  %d C", tr("CPU"), g_hw.cpu_c);
+    else ImGui::Text("%s  %s", tr("CPU"), na);
     ImGui::Unindent(px(8));
     ImGui::PopFont();
 }
@@ -1163,6 +1425,8 @@ bool pad_wall(const std::vector<uint8_t>& src, int i)
     return src[(size_t)i * 4 + 3] > 40 && src[(size_t)i * 4] > 70;
 }
 
+bool pad_wall_dim(const std::vector<uint8_t>& src, int i);
+
 bool find_seed(const std::vector<uint8_t>& src, int w, int h, int* sx, int* sy)
 {
     if (*sx >= 0 && *sy >= 0 && *sx < w && *sy < h && !pad_wall(src, *sy * w + *sx)) return true;
@@ -1298,15 +1562,315 @@ void drop_stray_fill(std::vector<uint8_t>& fill, int w, int h)
     fill.swap(next);
 }
 
-void erode_fill(std::vector<uint8_t>& fill, int w, int h);
+bool layer_lit(const std::vector<uint8_t>& src, int i);
 
-void make_bumper_mask(const std::vector<uint8_t>& src, int w, int h, float u, float v, PadTex& out)
+void drop_small_components(std::vector<uint8_t>& fill, int w, int h, int min_px)
 {
-    std::vector<uint8_t> fill;
-    if (!flood_fill(src, w, h, (int)(u * w), (int)(v * h), fill)) return;
-    dilate_fill(fill, w, h);
-    mask_from_fill_full(fill, w, h, out);
+    std::vector<int> seen((size_t)w * h, 0);
+    std::vector<int> stack;
+    std::vector<int> comp;
+    for (int start = 0; start < w * h; start++) {
+        if (!fill[(size_t)start] || seen[(size_t)start]) continue;
+        stack.clear();
+        comp.clear();
+        stack.push_back(start);
+        seen[(size_t)start] = 1;
+        while (!stack.empty()) {
+            const int i = stack.back();
+            stack.pop_back();
+            comp.push_back(i);
+            const int x = i % w, y = i / w;
+            const int nb[4] = { i - 1, i + 1, i - w, i + w };
+            const bool ok[4] = { x > 0, x < w - 1, y > 0, y < h - 1 };
+            for (int k = 0; k < 4; k++) {
+                if (!ok[k] || seen[(size_t)nb[k]] || !fill[(size_t)nb[k]]) continue;
+                seen[(size_t)nb[k]] = 1;
+                stack.push_back(nb[k]);
+            }
+        }
+        if ((int)comp.size() < min_px) {
+            for (int i : comp) fill[(size_t)i] = 0;
+        }
+    }
 }
+
+void silhouette_mask(const std::vector<uint8_t>& rgba, int w, int h, std::vector<uint8_t>& sil)
+{
+    std::vector<uint8_t> wall((size_t)w * h, 0);
+    for (int i = 0; i < w * h; i++)
+        if (layer_lit(rgba, i)) wall[(size_t)i] = 1;
+    std::vector<uint8_t> exterior((size_t)w * h, 0);
+    std::vector<int> stack;
+    auto push_ext = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= w || y >= h) return;
+        const int i = y * w + x;
+        if (exterior[(size_t)i] || wall[(size_t)i]) return;
+        exterior[(size_t)i] = 1;
+        stack.push_back(i);
+    };
+    for (int x = 0; x < w; x++) {
+        push_ext(x, 0);
+        push_ext(x, h - 1);
+    }
+    for (int y = 0; y < h; y++) {
+        push_ext(0, y);
+        push_ext(w - 1, y);
+    }
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        const int x = i % w, y = i / w;
+        push_ext(x + 1, y);
+        push_ext(x - 1, y);
+        push_ext(x, y + 1);
+        push_ext(x, y - 1);
+    }
+    sil.assign((size_t)w * h, 0);
+    for (int i = 0; i < w * h; i++)
+        if (wall[(size_t)i] || !exterior[(size_t)i]) sil[(size_t)i] = 1;
+}
+
+void clip_fill_to_mask(std::vector<uint8_t>& fill, const std::vector<uint8_t>& mask)
+{
+    const size_t n = std::min(fill.size(), mask.size());
+    for (size_t i = 0; i < n; i++)
+        if (!mask[i]) fill[i] = 0;
+}
+
+/* Drop fill that sits outside the outer edge of a white outline. The outline
+ * itself stays fillable so the redrawn stroke covers the seam. */
+void clip_fill_inside_outline(std::vector<uint8_t>& fill, const std::vector<uint8_t>& rgba, int w, int h)
+{
+    if ((int)fill.size() != w * h || (int)rgba.size() < w * h * 4) return;
+    std::vector<uint8_t> wall((size_t)w * h, 0);
+    for (int i = 0; i < w * h; i++)
+        if (layer_lit(rgba, i)) wall[(size_t)i] = 1;
+    std::vector<uint8_t> exterior((size_t)w * h, 0);
+    std::vector<int> stack;
+    auto push_ext = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= w || y >= h) return;
+        const int i = y * w + x;
+        if (exterior[(size_t)i] || wall[(size_t)i]) return;
+        exterior[(size_t)i] = 1;
+        stack.push_back(i);
+    };
+    for (int x = 0; x < w; x++) {
+        push_ext(x, 0);
+        push_ext(x, h - 1);
+    }
+    for (int y = 0; y < h; y++) {
+        push_ext(0, y);
+        push_ext(w - 1, y);
+    }
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        const int x = i % w, y = i / w;
+        push_ext(x + 1, y);
+        push_ext(x - 1, y);
+        push_ext(x, y + 1);
+        push_ext(x, y - 1);
+    }
+    std::vector<uint8_t> next = fill;
+    int kept = 0;
+    for (int i = 0; i < w * h; i++) {
+        if (exterior[(size_t)i]) next[(size_t)i] = 0;
+        else if (next[(size_t)i]) kept++;
+    }
+    /* A broken outline lets the exterior flood eat the interior. Keep the
+     * previous fill in that case rather than wiping the button. */
+    if (kept < 20) return;
+    fill.swap(next);
+}
+
+/* Bright strokes are the visible outer contour. Dim fringe pixels sit outside
+ * that contour, so a layer_lit flood can leave a red halo past the white line. */
+void clip_fill_outside_bright_stroke(std::vector<uint8_t>& fill, const std::vector<uint8_t>& rgba, int w, int h)
+{
+    if ((int)fill.size() != w * h || (int)rgba.size() < w * h * 4) return;
+    std::vector<uint8_t> wall((size_t)w * h, 0);
+    for (int i = 0; i < w * h; i++)
+        if (pad_wall(rgba, i)) wall[(size_t)i] = 1;
+    std::vector<uint8_t> exterior((size_t)w * h, 0);
+    std::vector<int> stack;
+    auto push_ext = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= w || y >= h) return;
+        const int i = y * w + x;
+        if (exterior[(size_t)i] || wall[(size_t)i]) return;
+        exterior[(size_t)i] = 1;
+        stack.push_back(i);
+    };
+    for (int x = 0; x < w; x++) {
+        push_ext(x, 0);
+        push_ext(x, h - 1);
+    }
+    for (int y = 0; y < h; y++) {
+        push_ext(0, y);
+        push_ext(w - 1, y);
+    }
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        const int x = i % w, y = i / w;
+        push_ext(x + 1, y);
+        push_ext(x - 1, y);
+        push_ext(x, y + 1);
+        push_ext(x, y - 1);
+    }
+    std::vector<uint8_t> next = fill;
+    int kept = 0;
+    for (int i = 0; i < w * h; i++) {
+        if (exterior[(size_t)i]) next[(size_t)i] = 0;
+        else if (next[(size_t)i]) kept++;
+    }
+    if (kept < 20) return;
+    fill.swap(next);
+}
+
+/* Drop fill that sits on the outer rim of the white stroke. Those pixels show
+ * through the anti-aliased edge as a red fringe once the outline is redrawn. */
+void clip_fill_off_outer_rim(std::vector<uint8_t>& fill, const std::vector<uint8_t>& rgba, int w, int h)
+{
+    if ((int)fill.size() != w * h || (int)rgba.size() < w * h * 4) return;
+    std::vector<uint8_t> wall((size_t)w * h, 0);
+    for (int i = 0; i < w * h; i++)
+        if (layer_lit(rgba, i)) wall[(size_t)i] = 1;
+    std::vector<uint8_t> exterior((size_t)w * h, 0);
+    std::vector<int> stack;
+    auto push_ext = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= w || y >= h) return;
+        const int i = y * w + x;
+        if (exterior[(size_t)i] || wall[(size_t)i]) return;
+        exterior[(size_t)i] = 1;
+        stack.push_back(i);
+    };
+    for (int x = 0; x < w; x++) {
+        push_ext(x, 0);
+        push_ext(x, h - 1);
+    }
+    for (int y = 0; y < h; y++) {
+        push_ext(0, y);
+        push_ext(w - 1, y);
+    }
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        const int x = i % w, y = i / w;
+        push_ext(x + 1, y);
+        push_ext(x - 1, y);
+        push_ext(x, y + 1);
+        push_ext(x, y - 1);
+    }
+    std::vector<uint8_t> next = fill;
+    int kept = 0;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            const size_t i = (size_t)y * w + x;
+            if (!next[i]) continue;
+            bool rim = exterior[i] != 0;
+            for (int dy = -1; dy <= 1 && !rim; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    const int nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h || exterior[(size_t)ny * w + nx]) {
+                        rim = true;
+                        break;
+                    }
+                }
+            }
+            if (rim) next[i] = 0;
+            else kept++;
+        }
+    }
+    if (kept < 20) return;
+    fill.swap(next);
+}
+
+/* Grow a bumper fill through open pixels that stay inside the front outline.
+ * A leak past a broken stroke is rejected so the body does not light up. */
+void grow_fill_within_walls(std::vector<uint8_t>& fill, const std::vector<uint8_t>& front, int w, int h, int pad)
+{
+    if ((int)fill.size() != w * h) return;
+    int x0 = w, y0 = h, x1 = -1, y1 = -1;
+    int seed_n = 0;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (!fill[(size_t)y * w + x]) continue;
+            seed_n++;
+            if (x < x0) x0 = x;
+            if (y < y0) y0 = y;
+            if (x > x1) x1 = x;
+            if (y > y1) y1 = y;
+        }
+    }
+    if (seed_n < 20 || x1 < x0) return;
+    x0 = std::max(0, x0 - pad);
+    y0 = std::max(0, y0 - pad);
+    x1 = std::min(w - 1, x1 + pad);
+    y1 = std::min(h - 1, y1 + pad);
+    std::vector<uint8_t> grown = fill;
+    std::vector<int> stack;
+    for (int y = y0; y <= y1; y++) {
+        for (int x = x0; x <= x1; x++) {
+            if (fill[(size_t)y * w + x]) stack.push_back(y * w + x);
+        }
+    }
+    int grown_n = seed_n;
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        const int x = i % w, y = i / w;
+        const int nb[4] = { i - 1, i + 1, i - w, i + w };
+        const bool ok[4] = { x > x0, x < x1, y > y0, y < y1 };
+        for (int k = 0; k < 4; k++) {
+            if (!ok[k] || grown[(size_t)nb[k]] || pad_wall(front, nb[k])) continue;
+            grown[(size_t)nb[k]] = 1;
+            stack.push_back(nb[k]);
+            grown_n++;
+        }
+    }
+    const int box = (x1 - x0 + 1) * (y1 - y0 + 1);
+    if (grown_n > seed_n * 3 || grown_n > box * 3 / 4) return;
+    fill.swap(grown);
+}
+
+/* Drop fill pixels that stick out of a button well as 1px spurs. */
+void drop_fill_spurs(std::vector<uint8_t>& fill, const std::vector<uint8_t>& rgba, int w, int h)
+{
+    if ((int)fill.size() != w * h) return;
+    std::vector<uint8_t> wall((size_t)w * h, 0);
+    for (int i = 0; i < w * h; i++)
+        if (pad_wall(rgba, i) || pad_wall_dim(rgba, i)) wall[(size_t)i] = 1;
+    std::vector<uint8_t> next = fill;
+    for (int y = 1; y < h - 1; y++) {
+        for (int x = 1; x < w - 1; x++) {
+            const size_t i = (size_t)y * w + x;
+            if (!fill[i]) continue;
+            int n = 0;
+            bool touches_open = false;
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (!dx && !dy) continue;
+                    const size_t j = (size_t)(y + dy) * w + (x + dx);
+                    n += fill[j] != 0;
+                    if (!fill[j] && !wall[j]) touches_open = true;
+                }
+            }
+            if (touches_open && n <= 3) next[i] = 0;
+        }
+    }
+    fill.swap(next);
+}
+
+void clip_dilated_to_interior(std::vector<uint8_t>& fill, const std::vector<uint8_t>& interior,
+                              const std::vector<uint8_t>& src, int w, int h)
+{
+    for (int i = 0; i < w * h; i++) {
+        if (!fill[(size_t)i] || interior[(size_t)i]) continue;
+        if (!pad_wall(src, i) && !layer_lit(src, i)) fill[(size_t)i] = 0;
+    }
+}
+
+void erode_fill(std::vector<uint8_t>& fill, int w, int h);
 
 void make_button_mask(const std::vector<uint8_t>& src, int w, int h, float u, float v, PadTex& out)
 {
@@ -1315,6 +1879,13 @@ void make_button_mask(const std::vector<uint8_t>& src, int w, int h, float u, fl
     dilate_fill(fill, w, h);
     dilate_fill(fill, w, h);
     drop_stray_fill(fill, w, h);
+    std::vector<uint8_t> sil;
+    silhouette_mask(src, w, h, sil);
+    clip_fill_to_mask(fill, sil);
+    clip_fill_inside_outline(fill, src, w, h);
+    clip_fill_outside_bright_stroke(fill, src, w, h);
+    clip_fill_off_outer_rim(fill, src, w, h);
+    drop_small_components(fill, w, h, 50);
     mask_from_fill(fill, w, h, out);
 }
 
@@ -1333,8 +1904,17 @@ void make_button_mask_seeds(const std::vector<uint8_t>& src, int w, int h, const
         any = true;
     }
     if (!any) return;
+    const std::vector<uint8_t> interior = fill;
     dilate_fill(fill, w, h);
-    dilate_fill(fill, w, h);
+    clip_dilated_to_interior(fill, interior, src, w, h);
+    std::vector<uint8_t> sil;
+    silhouette_mask(src, w, h, sil);
+    clip_fill_to_mask(fill, sil);
+    clip_fill_inside_outline(fill, src, w, h);
+    clip_fill_outside_bright_stroke(fill, src, w, h);
+    clip_fill_off_outer_rim(fill, src, w, h);
+    drop_fill_spurs(fill, src, w, h);
+    drop_small_components(fill, w, h, 50);
     mask_from_fill(fill, w, h, out);
 }
 
@@ -1358,6 +1938,7 @@ void clip_dpad_arms(const std::vector<uint8_t>& fill, int w, int h, const DpadAr
                 if (fill[(size_t)y * w + x]) part[(size_t)y * w + x] = 1;
             }
         }
+        drop_small_components(part, w, h, 50);
         mask_from_fill(part, w, h, masks[ids[a]]);
     }
 }
@@ -1367,6 +1948,13 @@ void make_switch_dpad_masks(const std::vector<uint8_t>& src, int w, int h, PadTe
     std::vector<uint8_t> fill;
     if (!flood_fill(src, w, h, (int)(0.3888f * w), (int)(0.5121f * h), fill)) return;
     dilate_fill(fill, w, h);
+    std::vector<uint8_t> sil;
+    silhouette_mask(src, w, h, sil);
+    clip_fill_to_mask(fill, sil);
+    clip_fill_inside_outline(fill, src, w, h);
+    clip_fill_outside_bright_stroke(fill, src, w, h);
+    clip_fill_off_outer_rim(fill, src, w, h);
+    drop_small_components(fill, w, h, 50);
     /* pad_switch.png inner corners: L/R top y=694, L/R bottom y=750,
      * U/D left x=703, U/D right x=759. Center square is x=704..758, y=695..749. */
     const DpadArm arms[4] = {
@@ -1378,8 +1966,76 @@ void make_switch_dpad_masks(const std::vector<uint8_t>& src, int w, int h, PadTe
     clip_dpad_arms(fill, w, h, arms, masks);
 }
 
+bool pad_wall_dim(const std::vector<uint8_t>& src, int i)
+{
+    return src[(size_t)i * 4 + 3] > 30 && src[(size_t)i * 4] > 35;
+}
+
+bool flood_fill_dim(const std::vector<uint8_t>& src, int w, int h, int sx, int sy, std::vector<uint8_t>& fill)
+{
+    if (sx < 0 || sy < 0 || sx >= w || sy >= h) return false;
+    if (pad_wall_dim(src, sy * w + sx)) {
+        bool found = false;
+        for (int r = 1; r <= 14 && !found; r++) {
+            for (int dy = -r; dy <= r && !found; dy++) {
+                for (int dx = -r; dx <= r; dx++) {
+                    const int x = sx + dx, y = sy + dy;
+                    if (x < 0 || y < 0 || x >= w || y >= h) continue;
+                    if (!pad_wall_dim(src, y * w + x)) {
+                        sx = x;
+                        sy = y;
+                        found = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!found) return false;
+    }
+    fill.assign((size_t)w * h, 0);
+    std::vector<int> stack = { sy * w + sx };
+    fill[(size_t)sy * w + sx] = 1;
+    int n = 0;
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        n++;
+        const int x = i % w, y = i / w;
+        const int nb[4] = { i - 1, i + 1, i - w, i + w };
+        const bool ok[4] = { x > 0, x < w - 1, y > 0, y < h - 1 };
+        for (int k = 0; k < 4; k++) {
+            if (!ok[k] || fill[(size_t)nb[k]] || pad_wall_dim(src, nb[k])) continue;
+            fill[(size_t)nb[k]] = 1;
+            stack.push_back(nb[k]);
+        }
+    }
+    return n > 8 && n < w * h / 8;
+}
+
 void make_xbox_dpad_masks(const std::vector<uint8_t>& src, int w, int h, PadTex* masks)
 {
+    /* The inner cross is darker than pad_wall, so a dim wall keeps each arm
+     * inside its own rounded well and drops the corner pockets. */
+    const float seeds[4][2] = {
+        { 0.3974f, 0.5000f }, { 0.4300f, 0.5358f }, { 0.3974f, 0.5720f }, { 0.3660f, 0.5358f },
+    };
+    const int ids[4] = { 4, 5, 6, 7 };
+    std::vector<uint8_t> sil;
+    silhouette_mask(src, w, h, sil);
+    bool any = false;
+    for (int a = 0; a < 4; a++) {
+        std::vector<uint8_t> fill;
+        if (!flood_fill_dim(src, w, h, (int)(seeds[a][0] * w), (int)(seeds[a][1] * h), fill)) continue;
+        clip_fill_to_mask(fill, sil);
+        clip_fill_inside_outline(fill, src, w, h);
+        clip_fill_outside_bright_stroke(fill, src, w, h);
+        clip_fill_off_outer_rim(fill, src, w, h);
+        drop_fill_spurs(fill, src, w, h);
+        drop_small_components(fill, w, h, 50);
+        mask_from_fill(fill, w, h, masks[ids[a]]);
+        any = true;
+    }
+    if (any) return;
     std::vector<uint8_t> fill;
     if (!flood_fill(src, w, h, (int)(0.3974f * w), (int)(0.5358f * h), fill)) return;
     /* pad_xbox.png dish lines: L/R top y=722, L/R bottom y=789,
@@ -1575,11 +2231,11 @@ void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& o
 
 void erode_fill(std::vector<uint8_t>& fill, int w, int h);
 
-void mask_from_layer_half(const std::vector<uint8_t>& rgba, int w, int h, bool right, PadTex& out)
+void layer_half_fill(const std::vector<uint8_t>& rgba, int w, int h, bool right, std::vector<uint8_t>& fill)
 {
     std::vector<uint8_t> solid;
     fill_outline(rgba, w, h, solid, false);
-    std::vector<uint8_t> fill((size_t)w * h, 0);
+    fill.assign((size_t)w * h, 0);
     const int mid = w / 2;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
@@ -1587,7 +2243,189 @@ void mask_from_layer_half(const std::vector<uint8_t>& rgba, int w, int h, bool r
             if (solid[(size_t)y * w + x]) fill[(size_t)y * w + x] = 1;
         }
     }
-    dilate_fill(fill, w, h);
+}
+
+void union_flood(const std::vector<uint8_t>& src, int w, int h, float u, float v, std::vector<uint8_t>& fill)
+{
+    std::vector<uint8_t> part;
+    if (!flood_fill(src, w, h, (int)(u * w), (int)(v * h), part)) return;
+    if (fill.size() != part.size()) fill.assign(part.size(), 0);
+    for (size_t i = 0; i < part.size(); i++)
+        if (part[i]) fill[i] = 1;
+}
+
+void mirror_fill_h(const std::vector<uint8_t>& src, int w, int h, std::vector<uint8_t>& dst)
+{
+    dst.assign((size_t)w * h, 0);
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++)
+            dst[(size_t)y * w + x] = src[(size_t)y * w + (w - 1 - x)];
+    }
+}
+
+/* Rebuild a bumper chamber so the fill reaches the inner corner, then clip
+ * every column to the front stroke. The controller interior is transparent,
+ * so the stroke span, not sprite alpha, is what keeps red off the outer edge. */
+void seal_bumper_fill(std::vector<uint8_t>& fill, const std::vector<uint8_t>& front, int w, int h,
+                      const std::vector<uint8_t>* outline_clip, int keep_dilate)
+{
+    if (fill.empty() || (int)fill.size() != w * h) return;
+    std::vector<uint8_t> clip = outline_clip && outline_clip->size() == fill.size() ? *outline_clip : fill;
+    std::vector<uint8_t> region = clip;
+    dilate_mask(region, w, h, keep_dilate + 4);
+    std::vector<uint8_t> keep = clip;
+    dilate_mask(keep, w, h, keep_dilate);
+
+    int x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (!region[(size_t)y * w + x]) continue;
+            if (x < x0) x0 = x;
+            if (y < y0) y0 = y;
+            if (x > x1) x1 = x;
+            if (y > y1) y1 = y;
+        }
+    }
+    if (x1 < x0) return;
+    x0 = std::max(1, x0 - 1);
+    y0 = std::max(1, y0 - 1);
+    x1 = std::min(w - 2, x1 + 1);
+    y1 = std::min(h - 2, y1 + 1);
+
+    std::vector<uint8_t> grown((size_t)w * h, 0);
+    std::vector<int> stack;
+    for (int y = y0; y <= y1; y++) {
+        for (int x = x0; x <= x1; x++) {
+            const int i = y * w + x;
+            if (!fill[(size_t)i] || !region[(size_t)i] || layer_lit(front, i)) continue;
+            grown[(size_t)i] = 1;
+            stack.push_back(i);
+        }
+    }
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        const int x = i % w, y = i / w;
+        const int nb[4] = { i - 1, i + 1, i - w, i + w };
+        const bool ok[4] = { x > x0, x < x1, y > y0, y < y1 };
+        for (int k = 0; k < 4; k++) {
+            if (!ok[k] || grown[(size_t)nb[k]] || !region[(size_t)nb[k]] || layer_lit(front, nb[k])) continue;
+            grown[(size_t)nb[k]] = 1;
+            stack.push_back(nb[k]);
+        }
+    }
+    /* Cover the stroke itself so the redrawn outline hides the seam. */
+    const std::vector<uint8_t> chamber = grown;
+    for (int y = y0; y <= y1; y++) {
+        for (int x = x0; x <= x1; x++) {
+            const size_t i = (size_t)y * w + x;
+            if (!keep[i] || !layer_lit(front, (int)i)) continue;
+            bool touch = false;
+            for (int dy = -1; dy <= 1 && !touch; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (chamber[(size_t)(y + dy) * w + (x + dx)]) {
+                        touch = true;
+                        break;
+                    }
+                }
+            }
+            if (touch) grown[i] = 1;
+        }
+    }
+    for (int i = 0; i < w * h; i++)
+        if (grown[(size_t)i] && !keep[(size_t)i]) grown[(size_t)i] = 0;
+
+    for (int x = 0; x < w; x++) {
+        int clip_top = h, clip_bot = -1;
+        for (int y = 0; y < h; y++) {
+            if (!clip[(size_t)y * w + x]) continue;
+            if (y < clip_top) clip_top = y;
+            if (y > clip_bot) clip_bot = y;
+        }
+        if (clip_bot < clip_top) {
+            for (int y = 0; y < h; y++) grown[(size_t)y * w + x] = 0;
+            continue;
+        }
+        const int band0 = std::max(0, clip_top - 4);
+        const int band1 = std::min(h - 1, clip_bot + 3);
+        int top = -1, bot = -1;
+        for (int y = band0; y <= band1; y++) {
+            if (!layer_lit(front, y * w + x)) continue;
+            if (top < 0) top = y;
+            bot = y;
+        }
+        if (top < 0 || bot <= top) {
+            top = clip_top;
+            bot = clip_bot;
+        }
+        for (int y = 0; y < h; y++)
+            if (grown[(size_t)y * w + x] && (y < top || y > bot)) grown[(size_t)y * w + x] = 0;
+    }
+
+    clip_fill_outside_bright_stroke(grown, front, w, h);
+    std::vector<uint8_t> wall((size_t)w * h, 0);
+    for (int i = 0; i < w * h; i++)
+        if (pad_wall(front, i)) wall[(size_t)i] = 1;
+    std::vector<uint8_t> exterior((size_t)w * h, 0);
+    std::vector<int> ext;
+    auto push_ext = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= w || y >= h) return;
+        const int i = y * w + x;
+        if (exterior[(size_t)i] || wall[(size_t)i]) return;
+        exterior[(size_t)i] = 1;
+        ext.push_back(i);
+    };
+    for (int x = 0; x < w; x++) {
+        push_ext(x, 0);
+        push_ext(x, h - 1);
+    }
+    for (int y = 0; y < h; y++) {
+        push_ext(0, y);
+        push_ext(w - 1, y);
+    }
+    while (!ext.empty()) {
+        const int i = ext.back();
+        ext.pop_back();
+        push_ext(i % w + 1, i / w);
+        push_ext(i % w - 1, i / w);
+        push_ext(i % w, i / w + 1);
+        push_ext(i % w, i / w - 1);
+    }
+    std::vector<uint8_t> next = grown;
+    for (int y = 1; y < h - 1; y++) {
+        for (int x = 1; x < w - 1; x++) {
+            const size_t i = (size_t)y * w + x;
+            if (!grown[i] || layer_lit(front, (int)i)) continue;
+            bool rim = false;
+            for (int dy = -1; dy <= 1 && !rim; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (exterior[(size_t)(y + dy) * w + (x + dx)]) rim = true;
+            if (rim) next[i] = 0;
+        }
+    }
+    grown.swap(next);
+    drop_small_components(grown, w, h, 50);
+    int kept = 0;
+    for (uint8_t v : grown) kept += v != 0;
+    if (kept >= 20) fill.swap(grown);
+}
+
+void finish_bumper_fill(std::vector<uint8_t>& fill, const std::vector<uint8_t>& front, int w, int h, int dilate,
+                        const std::vector<uint8_t>* outline_clip, PadTex& out,
+                        const std::vector<uint8_t>* outline_rgba = nullptr)
+{
+    if (fill.empty()) return;
+    grow_fill_within_walls(fill, front, w, h, 10);
+    for (int i = 0; i < dilate; i++) dilate_fill(fill, w, h);
+    if (outline_rgba) clip_fill_inside_outline(fill, *outline_rgba, w, h);
+    seal_bumper_fill(fill, front, w, h, outline_clip, dilate >= 3 ? 2 : 1);
+    clip_fill_inside_outline(fill, front, w, h);
+    clip_fill_outside_bright_stroke(fill, front, w, h);
+    std::vector<uint8_t> sil;
+    silhouette_mask(front, w, h, sil);
+    clip_fill_to_mask(fill, sil);
+    drop_fill_spurs(fill, front, w, h);
+    drop_small_components(fill, w, h, 50);
     mask_from_fill_full(fill, w, h, out);
 }
 
@@ -1788,14 +2626,14 @@ void fill_top_led_band(const std::vector<uint8_t>& rgba, int w, int h, std::vect
             }
         }
     }
-    const int side = std::max(28, (x1 - x0) / 5);
-    const int bot_cut = y1 - std::max(6, (y1 - y0) / 10);
+    /* Keep the curved end caps, including the inward arms. A short cap cut those
+     * arms with a hard vertical edge. The inner ends are faded later instead. */
+    const int cap = std::max(y1 - y0 + 28, (x1 - x0) / 4);
     for (int y = 0; y < h; y++) {
-        if (y > bot_cut) continue;
         for (int x = 0; x < w; x++) {
             const size_t i = (size_t)y * w + x;
             if (exterior[i] || cavity[i]) continue;
-            if (x > x0 + side && x < x1 - side) continue;
+            if (x > x0 + cap && x < x1 - cap) continue;
             fill[i] = 1;
         }
     }
@@ -1820,11 +2658,130 @@ void fade_led_alpha(std::vector<uint8_t>& tex, int w, int h, bool from_top, floa
         if (!from_top && y > y1 - fade) k = (float)(y1 - y) / (float)fade;
         if (k >= 0.999f) continue;
         if (k < 0.0f) k = 0.0f;
+        /* Cosine ease-out, then a second smoothstep, so the tip reaches 0 with no hard cutoff. */
+        k = 0.5f - 0.5f * std::cos(3.14159265f * k);
+        k = k * k * (3.0f - 2.0f * k);
         for (int x = 0; x < w; x++) {
             uint8_t& a = tex[((size_t)y * w + x) * 4 + 3];
             a = (uint8_t)(a * k + 0.5f);
         }
     }
+}
+
+void fade_top_led_caps(PadTex& tex)
+{
+    if (!tex.tex || !tex.tex->Pixels) return;
+    const int w = tex.tex->Width, h = tex.tex->Height;
+    int left_x0 = w, left_x1 = -1, left_y0 = h, left_y1 = -1;
+    int right_x0 = w, right_x1 = -1, right_y0 = h, right_y1 = -1;
+    const int mid = w / 2;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (tex.tex->Pixels[((size_t)y * w + x) * 4 + 3] < 8) continue;
+            if (x < mid) {
+                if (x < left_x0) left_x0 = x;
+                if (x > left_x1) left_x1 = x;
+                if (y < left_y0) left_y0 = y;
+                if (y > left_y1) left_y1 = y;
+            } else {
+                if (x < right_x0) right_x0 = x;
+                if (x > right_x1) right_x1 = x;
+                if (y < right_y0) right_y0 = y;
+                if (y > right_y1) right_y1 = y;
+            }
+        }
+    }
+    auto ease = [](float k) {
+        if (k < 0.0f) k = 0.0f;
+        if (k > 1.0f) k = 1.0f;
+        k = 0.5f - 0.5f * std::cos(3.14159265f * k);
+        return k * k * (3.0f - 2.0f * k);
+    };
+    auto fade_side = [&](int x0, int x1, int y0, int y1, bool left_side) {
+        if (x1 < x0 || y1 <= y0) return;
+        const int xspan = std::max(1, x1 - x0);
+        const int inner = std::max(36, xspan * 3 / 5);
+        for (int x = x0; x <= x1; x++) {
+            int top = -1, bot = -1;
+            for (int y = y0; y <= y1; y++) {
+                /* Ignore the faint halo above the bar. Those pixels used to
+                 * become the column top, so the fade ended before the visible
+                 * edge and left a hard cutoff. */
+                if (tex.tex->Pixels[((size_t)y * w + x) * 4 + 3] < 48) continue;
+                if (top < 0) top = y;
+                bot = y;
+            }
+            if (top < 0 || bot <= top) continue;
+            /* Each column fades from its own upper edge, so a flat arm top
+             * cannot stay fully lit while the curved tip fades. The visible
+             * band is thin, so the ease covers the whole column and reaches 0. */
+            const int span = bot - top;
+            const int fade = std::max(span, 8);
+            float ik = 1.0f;
+            if (left_side && x > x1 - inner) ik = ease((float)(x1 - x) / (float)inner);
+            if (!left_side && x < x0 + inner) ik = ease((float)(x - x0) / (float)inner);
+            for (int y = top; y <= bot; y++) {
+                float vk = 1.0f;
+                if (y < top + fade) vk = ease((float)(y - top) / (float)fade);
+                uint8_t& a = tex.tex->Pixels[((size_t)y * w + x) * 4 + 3];
+                a = (uint8_t)(a * vk * ik + 0.5f);
+            }
+        }
+    };
+    fade_side(left_x0, left_x1, left_y0, left_y1, true);
+    fade_side(right_x0, right_x1, right_y0, right_y1, false);
+    if (tex.tex->Status == ImTextureStatus_OK) tex.tex->SetStatus(ImTextureStatus_WantUpdates);
+}
+
+void clip_led_to_fill(PadTex& tex, const std::vector<uint8_t>& fill, int src_w, int src_h,
+                      const std::vector<uint8_t>* layer = nullptr)
+{
+    if (!tex.tex || !tex.tex->Pixels || fill.empty()) return;
+    std::vector<uint8_t> channel = fill;
+    /* One pixel covers the stroke. Anything farther is outside the channel. */
+    dilate_mask(channel, src_w, src_h, 1);
+    if (layer && (int)layer->size() >= src_w * src_h * 4) {
+        std::vector<uint8_t> exterior((size_t)src_w * src_h, 0);
+        std::vector<uint8_t> wall((size_t)src_w * src_h, 0);
+        for (int i = 0; i < src_w * src_h; i++)
+            if (layer_lit(*layer, i)) wall[(size_t)i] = 1;
+        std::vector<int> stack;
+        auto push_ext = [&](int x, int y) {
+            if (x < 0 || y < 0 || x >= src_w || y >= src_h) return;
+            const int i = y * src_w + x;
+            if (exterior[(size_t)i] || wall[(size_t)i]) return;
+            exterior[(size_t)i] = 1;
+            stack.push_back(i);
+        };
+        for (int x = 0; x < src_w; x++) {
+            push_ext(x, 0);
+            push_ext(x, src_h - 1);
+        }
+        for (int y = 0; y < src_h; y++) {
+            push_ext(0, y);
+            push_ext(src_w - 1, y);
+        }
+        while (!stack.empty()) {
+            const int i = stack.back();
+            stack.pop_back();
+            push_ext(i % src_w + 1, i / src_w);
+            push_ext(i % src_w - 1, i / src_w);
+            push_ext(i % src_w, i / src_w + 1);
+            push_ext(i % src_w, i / src_w - 1);
+        }
+        for (int i = 0; i < src_w * src_h; i++)
+            if (exterior[(size_t)i]) channel[(size_t)i] = 0;
+    }
+    const int w = tex.tex->Width, h = tex.tex->Height;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            const int sx = std::min(src_w - 1, x * src_w / std::max(1, w));
+            const int sy = std::min(src_h - 1, y * src_h / std::max(1, h));
+            if (channel[(size_t)sy * src_w + sx]) continue;
+            tex.tex->Pixels[((size_t)y * w + x) * 4 + 3] = 0;
+        }
+    }
+    if (tex.tex->Status == ImTextureStatus_OK) tex.tex->SetStatus(ImTextureStatus_WantUpdates);
 }
 
 void fade_pad_led(PadTex& tex, bool from_top, float portion)
@@ -1882,7 +2839,12 @@ void texture_from_led_layer(const std::vector<uint8_t>& rgba, int w, int h, PadT
     if (family == 4 && out.tex) {
         soften_led_alpha(out);
         if (front) mirror_led_texture(out);
-        fade_pad_led(out, !front, front ? 0.18f : 0.55f);
+        if (front) fade_pad_led(out, false, 0.18f);
+        else {
+            /* Clip first so the later fade is not cut into a hard edge. */
+            clip_led_to_fill(out, fill, w, h, &rgba);
+            fade_top_led_caps(out);
+        }
     }
 }
 
@@ -1954,7 +2916,7 @@ void led_fallback_top(const std::vector<uint8_t>& rgba, int w, int h, int family
         texture_from_glow(fill, w, h, out, 1);
         if (out.tex) {
             soften_led_alpha(out);
-            fade_pad_led(out, true, 0.55f);
+            fade_pad_led(out, true, 1.0f);
         }
         return;
     }
@@ -2093,18 +3055,47 @@ void ensure_pad_masks(int family)
         int bw = 0, bh = 0;
         const unsigned char* bumper_png = pad_bumper_png(family, &bn);
         const bool bumper_ok = bumper_png && bn && load_layer(bumper_png, bn, fw, fh, &brgba, &bw, &bh);
-        if (bumper_ok) {
-            mask_from_layer_half(brgba, bw, bh, false, g_front_mask[family][10]);
-            mask_from_layer_half(brgba, bw, bh, true, g_front_mask[family][11]);
+        auto build_bumper_fill = [&](int id, bool right_half, std::vector<uint8_t>& fill, std::vector<uint8_t>& clip) {
+            fill.clear();
+            clip.clear();
+            if (bumper_ok) layer_half_fill(brgba, bw, bh, right_half, fill);
+            const Mark m = ctrl_mark(family, id);
+            union_flood(rgba, fw, fh, m.u, m.v, fill);
+            /* DualSense and DS4 bumpers have a second chamber above the seed. */
+            if (family == 3) union_flood(rgba, fw, fh, m.u, 0.200f, fill);
+            if (family == 4) union_flood(rgba, fw, fh, m.u, 0.205f, fill);
+            /* Clip to the bumper layer, not the front flood, so fill cannot leak
+             * past the white bumper stroke into the body. */
+            if (bumper_ok) layer_half_fill(brgba, bw, bh, right_half, clip);
+            else clip = fill;
+        };
+        std::vector<uint8_t> left_fill, right_fill, left_clip, right_clip;
+        build_bumper_fill(11, true, right_fill, right_clip);
+        build_bumper_fill(10, false, left_fill, left_clip);
+        /* DualSense and DS4 L1 outlines can leave a corner gap that R1 does not.
+         * Mirror the clean right bumper onto the left so both corners fill alike. */
+        if ((family == 3 || family == 4) && !right_fill.empty()) {
+            mirror_fill_h(right_fill, fw, fh, left_fill);
+            mirror_fill_h(right_clip, fw, fh, left_clip);
         }
-        /* The front sprite already encloses L1/R1. Use that fill if the layer mask was not built. */
-        if (!g_front_mask[family][10].tex) {
-            const Mark m = ctrl_mark(family, 10);
-            make_bumper_mask(rgba, fw, fh, m.u, m.v, g_front_mask[family][10]);
-        }
-        if (!g_front_mask[family][11].tex) {
-            const Mark m = ctrl_mark(family, 11);
-            make_bumper_mask(rgba, fw, fh, m.u, m.v, g_front_mask[family][11]);
+        const int bumper_dilate = family == 3 || family == 4 ? 3 : 1;
+        std::vector<uint8_t> left_bumper = brgba;
+        if ((family == 3 || family == 4) && bumper_ok) flip_rgba_h(left_bumper, bw, bh);
+        const std::vector<uint8_t>* right_bumper_rgba = bumper_ok ? &brgba : nullptr;
+        const std::vector<uint8_t>* left_bumper_rgba = bumper_ok ? ((family == 3 || family == 4) ? &left_bumper : &brgba)
+                                                                : nullptr;
+        finish_bumper_fill(right_fill, rgba, fw, fh, bumper_dilate, right_clip.empty() ? nullptr : &right_clip,
+                           g_front_mask[family][11], right_bumper_rgba);
+        /* Finish the clean right chamber first, then mirror that mask onto L1
+         * so a left-side corner gap cannot survive the rebuild. */
+        if ((family == 3 || family == 4) && !right_fill.empty()) {
+            mirror_fill_h(right_fill, fw, fh, left_fill);
+            clip_fill_inside_outline(left_fill, rgba, fw, fh);
+            clip_fill_outside_bright_stroke(left_fill, rgba, fw, fh);
+            mask_from_fill_full(left_fill, fw, fh, g_front_mask[family][10]);
+        } else {
+            finish_bumper_fill(left_fill, rgba, fw, fh, bumper_dilate, left_clip.empty() ? nullptr : &left_clip,
+                               g_front_mask[family][10], left_bumper_rgba);
         }
         size_t touch_n = 0;
         std::vector<uint8_t> touch_rgba;
@@ -2319,6 +3310,7 @@ ImGuiID g_touch_btn_id = 0;
 ImGuiID g_reset_btn_id = 0;
 ImGuiID g_chip_left_bottom = 0;
 ImGuiID g_chip_right_bottom = 0;
+ImGuiWindow* g_chip_window = nullptr;
 ImGuiID g_center_focus_prev = 0;
 ImGuiID g_lb_preset_id[9] = {};
 ImGuiID g_lb_hex_id = 0;
@@ -2615,20 +3607,24 @@ void draw_light_pill(ImDrawList* dl, float cx, float y, float pill_w, float pill
         ImGuiWindow* window = ImGui::GetCurrentWindow();
         auto move_to = [&](ImGuiID id) {
             if (!id) return;
-            ImGui::SetFocusID(id, window);
+            ImGuiWindow* dest = window;
+            if ((id == g_chip_left_bottom || id == g_chip_right_bottom) && g_chip_window) dest = g_chip_window;
+            ImGui::SetFocusID(id, dest);
             ImGui::NavMoveRequestCancel();
         };
         if (focus == g_lb_check_id && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp, false))
             move_to(g_lb_circle_id[0]);
         for (int i = 0; i < 3; i++) {
             if (focus != g_lb_circle_id[i]) continue;
-            if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false)) move_to(g_lb_circle_id[i > 0 ? i - 1 : 0]);
-            if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false)) move_to(g_lb_circle_id[i < 2 ? i + 1 : 2]);
+            if (nav_left_pressed())
+                move_to(i > 0 ? g_lb_circle_id[i - 1] : g_chip_left_bottom);
+            if (nav_right_pressed())
+                move_to(i < 2 ? g_lb_circle_id[i + 1] : g_chip_right_bottom);
             if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown, false)) move_to(g_lb_check_id);
         }
-        if (focus == g_lb_check_id && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false))
+        if (focus == g_lb_check_id && nav_left_pressed())
             move_to(g_chip_left_bottom);
-        if (focus == g_lb_check_id && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false))
+        if (focus == g_lb_check_id && nav_right_pressed())
             move_to(g_chip_right_bottom);
     }
 }
@@ -2924,9 +3920,38 @@ void draw_light_picker(float s)
     ImGui::EndPopup();
     ImGui::PopStyleVar(2);
 }
+bool center_escape_source(ImGuiID id)
+{
+    return id && (id == g_lb_check_id || id == g_touch_btn_id || id == g_reset_btn_id || id == g_lb_circle_id[0] ||
+                  id == g_lb_circle_id[2]);
+}
+
+void intercept_center_escape()
+{
+    if (!g_edit || g_lb_picker || !g_chip_window) return;
+    const ImGuiID focus = ImGui::GetFocusID();
+    /* Previous-frame focus misses the first press, and ImGui can already have
+     * moved Right on its own. Check the live focus as well so Left is not lost. */
+    const ImGuiID src = center_escape_source(focus) ? focus : g_center_focus_prev;
+    if (!center_escape_source(src)) return;
+    const bool left = nav_left_pressed();
+    const bool right = nav_right_pressed();
+    ImGuiID dest = 0;
+    if (left && (src == g_lb_check_id || src == g_touch_btn_id || src == g_reset_btn_id || src == g_lb_circle_id[0]))
+        dest = g_chip_left_bottom;
+    else if (right && (src == g_lb_check_id || src == g_touch_btn_id || src == g_reset_btn_id || src == g_lb_circle_id[2]))
+        dest = g_chip_right_bottom;
+    if (!dest) return;
+    /* Cancel before widgets run so ImGui nav cannot swallow D-pad Left while
+     * D-pad Right still lands on the opposite column. */
+    ImGui::NavMoveRequestCancel();
+    ImGui::SetFocusID(dest, g_chip_window);
+}
+
 void draw_controller(const Fonts& fonts, float s)
 {
     auto px = [s](float v) { return v * s; };
+    intercept_center_escape();
     ImGui::PushFont(fonts.regular, px(14));
     const int chosen = prompt_family();
     const int shown = chosen ? chosen : sdl_family();
@@ -2995,10 +4020,23 @@ void draw_controller(const Fonts& fonts, float s)
     const bool show_touch = inside && (g_family == 3 || g_family == 4);
     const bool show_reset = inside && g_edit;
     const bool show_light = inside && (g_family == 3 || g_family == 4);
+    if (!show_touch) g_touch_btn_id = 0;
+    if (!show_reset) g_reset_btn_id = 0;
+    if (!show_light) {
+        g_lb_check_id = 0;
+        g_lb_circle_id[0] = g_lb_circle_id[1] = g_lb_circle_id[2] = 0;
+    }
     const float stack_gap = px(8);
     const float pill_h = g_edit ? frame_h * 2.0f + px(18) : frame_h;
-    const int stack_n = show_light ? (g_edit ? 3 : 2) : 0;
-    const float stack_h = show_light ? pill_h + frame_h + (g_edit ? frame_h : 0.0f) + stack_gap * (float)(stack_n - 1) + px(10) : 0.0f;
+    const int stack_n = (show_light ? 1 : 0) + (show_touch ? 1 : 0) + (show_reset ? 1 : 0);
+    float stack_h = 0.0f;
+    if (stack_n) {
+        stack_h = px(10);
+        if (show_light) stack_h += pill_h;
+        if (show_touch) stack_h += frame_h;
+        if (show_reset) stack_h += frame_h;
+        stack_h += stack_gap * (float)(stack_n - 1);
+    }
     const int dummies = stack_n ? 3 : 2;
     float dia_h = body_h - shoulder_h - stack_h - spacing * (float)dummies;
     if (dia_h < px(120.0f)) {
@@ -3048,20 +4086,20 @@ void draw_controller(const Fonts& fonts, float s)
     static const int kLeft[] = { 8, 10, 4, 6, 7, 5, 1, 0 };
     static const int kRight[] = { 9, 11, 12, 13, 14, 15, 2, 3 };
     bool hot[16] = {};
-    auto chips = [&](const int* ids, int n, float x, bool right) {
+    auto chips = [&](const int* ids, int n, float x, bool right_col) {
         const float gap = 4.0f;
             const float h = (dia_h - px(gap) * (n - 1)) / n;
         const float chip_w = std::max(px(72.0f), col_w - inset - px(22));
         for (int i = 0; i < n; i++) {
             const int id = ids[i];
-            const float chip_x = right ? x - inset - chip_w : x + inset;
+            const float chip_x = right_col ? x - inset - chip_w : x + inset;
             const ImVec2 pos(chip_x, area.y + i * (h + px(gap)));
             char label[64];
             const int phys = sdl_family();
             const bool same = g_family == phys || ((g_family >= 2 && g_family <= 4) && (phys >= 2 && phys <= 4));
-            const char* right = same ? dod3pad::label(g_family, map.physical[id]) : dod3pad::label(phys, map.physical[id]);
+            const char* phys_label = same ? dod3pad::label(g_family, map.physical[id]) : dod3pad::label(phys, map.physical[id]);
             if (g_capture == id) snprintf(label, sizeof label, "%s: ...", dod3pad::label(g_family, id));
-            else snprintf(label, sizeof label, "%s: %s", dod3pad::label(g_family, id), right);
+            else snprintf(label, sizeof label, "%s: %s", dod3pad::label(g_family, id), phys_label);
             ImGui::SetCursorScreenPos(pos);
             ImGui::PushID(100 + id);
             const bool remapped = map.physical[id] != id;
@@ -3079,8 +4117,11 @@ void draw_controller(const Fonts& fonts, float s)
             }
             if (!g_edit) ImGui::PopItemFlag();
             if (i == n - 1) {
-                if (!right) g_chip_left_bottom = ImGui::GetItemID();
+                /* right_col is the column flag. A label named right used to hide it,
+                 * so the left bottom chip id stayed 0 and D-pad Left did nothing. */
+                if (!right_col) g_chip_left_bottom = ImGui::GetItemID();
                 else g_chip_right_bottom = ImGui::GetItemID();
+                g_chip_window = ImGui::GetCurrentWindow();
             }
             if (live_pill) ImGui::PopStyleColor();
             if (lit) ImGui::PopStyleColor();
@@ -3322,36 +4363,47 @@ void draw_controller(const Fonts& fonts, float s)
             }
             g_reset_btn_id = ImGui::GetItemID();
             focus_ring();
-            if (g_edit && !g_lb_picker) {
-                const ImGuiID focus = ImGui::GetFocusID();
-                if ((focus == g_touch_btn_id || focus == g_reset_btn_id) &&
-                    (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false) ||
-                     ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false))) {
-                    const ImGuiID dest = ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false) ? g_chip_left_bottom
-                                                                                          : g_chip_right_bottom;
-                    if (dest) {
-                        ImGui::SetFocusID(dest, ImGui::GetCurrentWindow());
-                        ImGui::NavMoveRequestCancel();
-                    }
-                }
+        }
+        if (g_edit && !g_lb_picker) {
+            const ImGuiID focus = ImGui::GetFocusID();
+            const bool left_src = focus == g_touch_btn_id || focus == g_reset_btn_id || focus == g_lb_check_id ||
+                                  focus == g_lb_circle_id[0];
+            const bool right_src = focus == g_touch_btn_id || focus == g_reset_btn_id || focus == g_lb_check_id ||
+                                   focus == g_lb_circle_id[2];
+            const bool left_press = nav_left_pressed();
+            const bool right_press = nav_right_pressed();
+            ImGuiID dest = 0;
+            if (left_press && left_src) dest = g_chip_left_bottom;
+            else if (right_press && right_src) dest = g_chip_right_bottom;
+            if (dest) {
+                ImGui::NavMoveRequestCancel();
+                ImGui::SetFocusID(dest, g_chip_window ? g_chip_window : ImGui::GetCurrentWindow());
             }
         }
         ImGui::SetCursorScreenPos(ImVec2(after_dia.x, after_dia.y + stack_h));
         ImGui::Dummy(ImVec2(0, 0));
     }
     if (g_edit && inside && !g_lb_picker) {
-        const ImGuiID focus = ImGui::GetFocusID();
-        const bool was_center = g_center_focus_prev == g_lb_check_id || g_center_focus_prev == g_touch_btn_id ||
-                                g_center_focus_prev == g_reset_btn_id;
-        if (was_center && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false) && g_chip_left_bottom) {
-            ImGui::SetFocusID(g_chip_left_bottom, ImGui::GetCurrentWindow());
+        const ImGuiID live = ImGui::GetFocusID();
+        auto left_escape = [&](ImGuiID id) {
+            return id && (id == g_lb_check_id || id == g_touch_btn_id || id == g_reset_btn_id || id == g_lb_circle_id[0]);
+        };
+        auto right_escape = [&](ImGuiID id) {
+            return id && (id == g_lb_check_id || id == g_touch_btn_id || id == g_reset_btn_id || id == g_lb_circle_id[2]);
+        };
+        const bool left_press = nav_left_pressed();
+        const bool right_press = nav_right_pressed();
+        /* Left used to die here: the bottom-left chip id stayed 0, and ImGui
+         * had no Left neighbor. Right still found the opposite column. */
+        if (left_press && g_chip_left_bottom && (left_escape(live) || left_escape(g_center_focus_prev))) {
             ImGui::NavMoveRequestCancel();
-        } else if (was_center && ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false) && g_chip_right_bottom) {
-            ImGui::SetFocusID(g_chip_right_bottom, ImGui::GetCurrentWindow());
+            ImGui::SetFocusID(g_chip_left_bottom, g_chip_window ? g_chip_window : ImGui::GetCurrentWindow());
+        } else if (right_press && g_chip_right_bottom && (right_escape(live) || right_escape(g_center_focus_prev))) {
             ImGui::NavMoveRequestCancel();
+            ImGui::SetFocusID(g_chip_right_bottom, g_chip_window ? g_chip_window : ImGui::GetCurrentWindow());
         }
         const ImGuiID now = ImGui::GetFocusID();
-        g_center_focus_prev = (now == g_lb_check_id || now == g_touch_btn_id || now == g_reset_btn_id) ? now : 0;
+        g_center_focus_prev = (left_escape(now) || right_escape(now)) ? now : 0;
     } else {
         g_center_focus_prev = 0;
     }
@@ -3513,8 +4565,11 @@ void dod3_home_overlay_begin_frame(const rsx_overlay_frame* f, ImGuiIO& io)
     const uint16_t b = pad_bits();
     const uint16_t pressed = b & ~g_pad_prev;
     g_pad_prev = b;
+    g_pad_pressed = pressed;
     const bool left = (b & kLeft) || key_named("Left");
     const bool right = (b & kRight) || key_named("Right");
+    g_nav_left_edge = (pressed & kLeft) || (left && !g_left_prev);
+    g_nav_right_edge = (pressed & kRight) || (right && !g_right_prev);
     const bool cross = (b & kCross) != 0;
     const bool circle = (b & kCircle) != 0;
     const bool enter = key_named("Enter");
@@ -3582,7 +4637,11 @@ void dod3_home_overlay_begin_frame(const rsx_overlay_frame* f, ImGuiIO& io)
         if (g_nav == kNavTabs) {
             if (pressed & kR1) request_tab(g_tab + 1);
             else if (pressed & kL1) request_tab(g_tab - 1);
+            /* Status stays on the tab bar. Cross and D-pad Down do not enter it. */
             if (confirm) enter_category();
+            if (g_tab == kStatus && (pressed & kDown)) {
+                /* Passive readout: Down stays on the tab bar. */
+            }
             if (circle_edge) set_open(false);
         } else if (circle_edge) {
             if (circle_double()) {
@@ -3785,13 +4844,19 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                 }
                 g_tab = i;
                 ImGui::PushFont(fonts.regular, px(15));
-                const ImGuiWindowFlags body_flags = (i == kController)
-                    ? ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse
-                    : 0;
+                ImGuiWindowFlags body_flags = 0;
+                if (i == kController) body_flags |= ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+                if (i == kStatus) body_flags |= ImGuiWindowFlags_NoNav;
                 ImGui::BeginChild("##tabbody", ImVec2(0, -footer), ImGuiChildFlags_None, body_flags);
                 if (i == kStatus) {
                     if (g_focus_tab == kStatus) g_focus_tab = -1;
+                    if (g_nav == kNavCategory) {
+                        g_nav = kNavTabs;
+                        g_focus_tab = -1;
+                    }
+                    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
                     draw_status(fonts, s, api);
+                    ImGui::PopItemFlag();
                 } else if (i == kAchievements) {
                     if (!g_trophies_started) {
                         g_trophies.start(std::filesystem::path("."));
@@ -3821,7 +4886,8 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                 } else if (i == kCheats) draw_cheats(fonts, s);
                 else if (i == kController) draw_controller(fonts, s);
                 else draw_actions(fonts, s);
-                if (g_nav == kNavTabs && !g_exit_ask && ImGui::IsMouseClicked(0) && ImGui::IsWindowHovered()) enter_category();
+                if (g_nav == kNavTabs && !g_exit_ask && i != kStatus && ImGui::IsMouseClicked(0) && ImGui::IsWindowHovered())
+                    enter_category();
                 if (i != kAchievements && i != kController && g_list_scroll != 0.0f && ImGui::GetScrollMaxY() > 0)
                     ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() + g_list_scroll, 0.0f, ImGui::GetScrollMaxY()));
                 ImGui::EndChild();

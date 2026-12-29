@@ -2318,6 +2318,18 @@ msgid "CPU temperature"
 msgstr "Температура ЦП"
 
 #: src/ui/home_overlay.cpp
+msgid "GPU"
+msgstr "ГП"
+
+#: src/ui/home_overlay.cpp
+msgid "CPU"
+msgstr "ЦП"
+
+#: src/ui/home_overlay.cpp
+msgid "GB"
+msgstr "ГБ"
+
+#: src/ui/home_overlay.cpp
 msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on marks this session Casual."
 msgstr "Применяются сразу и сохраняются в dod3.ini. Если включить любой чит, эта сессия считается Casual."
 
