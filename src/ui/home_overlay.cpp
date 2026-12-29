@@ -1435,6 +1435,7 @@ PadTex g_touch_mask[6];
 PadTex g_led_front[6];
 PadTex g_led_top[6];
 PadTex g_touch_cover[6];
+PadTex g_ps5_l1_cover; /* dark DualSense L1 pixels redrawn over the sprite */
 float g_touch_box[6][4] = {}; /* x0, y0, x1, y1 of the touchpad layer, in sprite pixels */
 float g_touch_trap[6][6] = {}; /* top y, bottom y, top left/right, bottom left/right */
 bool g_masks_ready[6] = {};
@@ -3117,6 +3118,261 @@ void fill_enclosed_bumper_pockets(const std::vector<uint8_t>& outline, int w, in
     }
 }
 
+const unsigned char* pad_bumper_png(int family, size_t* n)
+{
+    if (n) *n = 0;
+    if (!n || family < 1 || family > 5) return nullptr;
+    switch (family) {
+    case 1: *n = sizeof kPadPng_xbox_bumper; return kPadPng_xbox_bumper;
+    case 2: *n = sizeof kPadPng_ps3_bumper; return kPadPng_ps3_bumper;
+    case 3: *n = sizeof kPadPng_ps4_bumper; return kPadPng_ps4_bumper;
+    case 4: *n = sizeof kPadPng_ps5_bumper; return kPadPng_ps5_bumper;
+    case 5: *n = sizeof kPadPng_switch_bumper; return kPadPng_switch_bumper;
+    default: return nullptr;
+    }
+}
+
+void grow_fill_within_walls(std::vector<uint8_t>& fill, const std::vector<uint8_t>& front, int w, int h, int pad)
+{
+    if ((int)fill.size() != w * h) return;
+    int x0 = w, y0 = h, x1 = -1, y1 = -1;
+    int seed_n = 0;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (!fill[(size_t)y * w + x]) continue;
+            seed_n++;
+            if (x < x0) x0 = x;
+            if (y < y0) y0 = y;
+            if (x > x1) x1 = x;
+            if (y > y1) y1 = y;
+        }
+    }
+    if (seed_n < 20 || x1 < x0) return;
+    x0 = std::max(0, x0 - pad);
+    y0 = std::max(0, y0 - pad);
+    x1 = std::min(w - 1, x1 + pad);
+    y1 = std::min(h - 1, y1 + pad);
+    std::vector<uint8_t> grown = fill;
+    std::vector<int> stack;
+    for (int y = y0; y <= y1; y++) {
+        for (int x = x0; x <= x1; x++) {
+            if (fill[(size_t)y * w + x]) stack.push_back(y * w + x);
+        }
+    }
+    int grown_n = seed_n;
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        const int x = i % w, y = i / w;
+        const int nb[4] = { i - 1, i + 1, i - w, i + w };
+        const bool ok[4] = { x > x0, x < x1, y > y0, y < y1 };
+        for (int k = 0; k < 4; k++) {
+            if (!ok[k] || grown[(size_t)nb[k]] || pad_wall(front, nb[k])) continue;
+            grown[(size_t)nb[k]] = 1;
+            stack.push_back(nb[k]);
+            grown_n++;
+        }
+    }
+    const int box = (x1 - x0 + 1) * (y1 - y0 + 1);
+    if (grown_n > seed_n * 3 || grown_n > box * 3 / 4) return;
+    fill.swap(grown);
+}
+
+void layer_half_fill(const std::vector<uint8_t>& rgba, int w, int h, bool right, std::vector<uint8_t>& fill)
+{
+    std::vector<uint8_t> solid;
+    fill_outline(rgba, w, h, solid, false);
+    fill.assign((size_t)w * h, 0);
+    const int mid = w / 2;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (right ? x < mid : x >= mid) continue;
+            if (solid[(size_t)y * w + x]) fill[(size_t)y * w + x] = 1;
+        }
+    }
+}
+
+void union_flood(const std::vector<uint8_t>& src, int w, int h, float u, float v, std::vector<uint8_t>& fill)
+{
+    std::vector<uint8_t> part;
+    if (!flood_fill(src, w, h, (int)(u * w), (int)(v * h), part)) return;
+    if (fill.size() != part.size()) fill.assign(part.size(), 0);
+    for (size_t i = 0; i < part.size(); i++)
+        if (part[i]) fill[i] = 1;
+}
+
+void mirror_fill_h(const std::vector<uint8_t>& src, int w, int h, std::vector<uint8_t>& dst)
+{
+    dst.assign((size_t)w * h, 0);
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++)
+            dst[(size_t)y * w + x] = src[(size_t)y * w + (w - 1 - x)];
+    }
+}
+
+void seal_bumper_fill(std::vector<uint8_t>& fill, const std::vector<uint8_t>& front, int w, int h,
+                      const std::vector<uint8_t>* outline_clip, int keep_dilate)
+{
+    if (fill.empty() || (int)fill.size() != w * h) return;
+    std::vector<uint8_t> clip = outline_clip && outline_clip->size() == fill.size() ? *outline_clip : fill;
+    std::vector<uint8_t> region = clip;
+    dilate_mask(region, w, h, keep_dilate + 4);
+    std::vector<uint8_t> keep = clip;
+    dilate_mask(keep, w, h, keep_dilate);
+
+    int x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (!region[(size_t)y * w + x]) continue;
+            if (x < x0) x0 = x;
+            if (y < y0) y0 = y;
+            if (x > x1) x1 = x;
+            if (y > y1) y1 = y;
+        }
+    }
+    if (x1 < x0) return;
+    x0 = std::max(1, x0 - 1);
+    y0 = std::max(1, y0 - 1);
+    x1 = std::min(w - 2, x1 + 1);
+    y1 = std::min(h - 2, y1 + 1);
+
+    std::vector<uint8_t> grown((size_t)w * h, 0);
+    std::vector<int> stack;
+    for (int y = y0; y <= y1; y++) {
+        for (int x = x0; x <= x1; x++) {
+            const int i = y * w + x;
+            if (!fill[(size_t)i] || !region[(size_t)i] || layer_lit(front, i)) continue;
+            grown[(size_t)i] = 1;
+            stack.push_back(i);
+        }
+    }
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        const int x = i % w, y = i / w;
+        const int nb[4] = { i - 1, i + 1, i - w, i + w };
+        const bool ok[4] = { x > x0, x < x1, y > y0, y < y1 };
+        for (int k = 0; k < 4; k++) {
+            if (!ok[k] || grown[(size_t)nb[k]] || !region[(size_t)nb[k]] || layer_lit(front, nb[k])) continue;
+            grown[(size_t)nb[k]] = 1;
+            stack.push_back(nb[k]);
+        }
+    }
+    /* Cover the stroke itself so the redrawn outline hides the seam. */
+    const std::vector<uint8_t> chamber = grown;
+    for (int y = y0; y <= y1; y++) {
+        for (int x = x0; x <= x1; x++) {
+            const size_t i = (size_t)y * w + x;
+            if (!keep[i] || !layer_lit(front, (int)i)) continue;
+            bool touch = false;
+            for (int dy = -1; dy <= 1 && !touch; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (chamber[(size_t)(y + dy) * w + (x + dx)]) {
+                        touch = true;
+                        break;
+                    }
+                }
+            }
+            if (touch) grown[i] = 1;
+        }
+    }
+    for (int i = 0; i < w * h; i++)
+        if (grown[(size_t)i] && !keep[(size_t)i]) grown[(size_t)i] = 0;
+
+    for (int x = 0; x < w; x++) {
+        int clip_top = h, clip_bot = -1;
+        for (int y = 0; y < h; y++) {
+            if (!clip[(size_t)y * w + x]) continue;
+            if (y < clip_top) clip_top = y;
+            if (y > clip_bot) clip_bot = y;
+        }
+        if (clip_bot < clip_top) {
+            for (int y = 0; y < h; y++) grown[(size_t)y * w + x] = 0;
+            continue;
+        }
+        const int band0 = std::max(0, clip_top - 4);
+        const int band1 = std::min(h - 1, clip_bot + 3);
+        int top = -1, bot = -1;
+        for (int y = band0; y <= band1; y++) {
+            if (!layer_lit(front, y * w + x)) continue;
+            if (top < 0) top = y;
+            bot = y;
+        }
+        if (top < 0 || bot <= top) {
+            top = clip_top;
+            bot = clip_bot;
+        }
+        for (int y = 0; y < h; y++)
+            if (grown[(size_t)y * w + x] && (y < top || y > bot)) grown[(size_t)y * w + x] = 0;
+    }
+
+    clip_fill_outside_bright_stroke(grown, front, w, h);
+    std::vector<uint8_t> wall((size_t)w * h, 0);
+    for (int i = 0; i < w * h; i++)
+        if (pad_wall(front, i)) wall[(size_t)i] = 1;
+    std::vector<uint8_t> exterior((size_t)w * h, 0);
+    std::vector<int> ext;
+    auto push_ext = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= w || y >= h) return;
+        const int i = y * w + x;
+        if (exterior[(size_t)i] || wall[(size_t)i]) return;
+        exterior[(size_t)i] = 1;
+        ext.push_back(i);
+    };
+    for (int x = 0; x < w; x++) {
+        push_ext(x, 0);
+        push_ext(x, h - 1);
+    }
+    for (int y = 0; y < h; y++) {
+        push_ext(0, y);
+        push_ext(w - 1, y);
+    }
+    while (!ext.empty()) {
+        const int i = ext.back();
+        ext.pop_back();
+        push_ext(i % w + 1, i / w);
+        push_ext(i % w - 1, i / w);
+        push_ext(i % w, i / w + 1);
+        push_ext(i % w, i / w - 1);
+    }
+    std::vector<uint8_t> next = grown;
+    for (int y = 1; y < h - 1; y++) {
+        for (int x = 1; x < w - 1; x++) {
+            const size_t i = (size_t)y * w + x;
+            if (!grown[i] || layer_lit(front, (int)i)) continue;
+            bool rim = false;
+            for (int dy = -1; dy <= 1 && !rim; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (exterior[(size_t)(y + dy) * w + (x + dx)]) rim = true;
+            if (rim) next[i] = 0;
+        }
+    }
+    grown.swap(next);
+    drop_small_components(grown, w, h, 50);
+    int kept = 0;
+    for (uint8_t v : grown) kept += v != 0;
+    if (kept >= 20) fill.swap(grown);
+}
+
+void finish_bumper_fill(std::vector<uint8_t>& fill, const std::vector<uint8_t>& front, int w, int h, int dilate,
+                        const std::vector<uint8_t>* outline_clip, PadTex& out,
+                        const std::vector<uint8_t>* outline_rgba = nullptr)
+{
+    if (fill.empty()) return;
+    grow_fill_within_walls(fill, front, w, h, 10);
+    for (int i = 0; i < dilate; i++) dilate_fill(fill, w, h);
+    if (outline_rgba) clip_fill_inside_outline(fill, *outline_rgba, w, h);
+    seal_bumper_fill(fill, front, w, h, outline_clip, dilate >= 3 ? 2 : 1);
+    clip_fill_inside_outline(fill, front, w, h);
+    clip_fill_outside_bright_stroke(fill, front, w, h);
+    std::vector<uint8_t> sil;
+    silhouette_mask(front, w, h, sil);
+    clip_fill_to_mask(fill, sil);
+    drop_fill_spurs(fill, front, w, h);
+    drop_small_components(fill, w, h, 50);
+    mask_from_fill_full(fill, w, h, out);
+}
+
 void make_front_bumper_mask(const std::vector<uint8_t>& rgba, int w, int h, const Mark* seeds, int nseed,
                             PadTex& out)
 {
@@ -3163,6 +3419,26 @@ void make_front_bumper_mask(const std::vector<uint8_t>& rgba, int w, int h, cons
     mask_from_fill_full(under, w, h, out);
 }
 
+/* The DualSense sprite is drawn over the bumper fill. Dark pixels where the
+ * L1 divider meets the outer stroke then hide the fill and read as a speck.
+ * Keep those pixels in a cover mask and paint them after the sprite. */
+void make_ps5_l1_cover(const std::vector<uint8_t>& rgba, int w, int h, const PadTex& mask, PadTex& out)
+{
+    const uint8_t* mp = nullptr;
+    if ((int)mask.cpu.size() >= w * h * 4) mp = mask.cpu.data();
+    else if (mask.tex && mask.tex->Pixels) mp = mask.tex->Pixels;
+    if (!mp || w < 1 || h < 1 || (int)rgba.size() < w * h * 4) return;
+    std::vector<uint8_t> cover((size_t)w * h * 4, 0);
+    for (int i = 0; i < w * h; i++) {
+        const size_t p = (size_t)i * 4;
+        if (mp[p + 3] < 20 || rgba[p + 3] <= 20) continue;
+        const int bright = std::max(rgba[p], std::max(rgba[p + 1], rgba[p + 2]));
+        if (bright >= 150) continue;
+        cover[p] = cover[p + 1] = cover[p + 2] = cover[p + 3] = 255;
+    }
+    store_pad_tex(out, cover, w, h);
+}
+
 void ensure_pad_masks(int family)
 {
     if (family < 1 || family > 5 || g_masks_ready[family]) return;
@@ -3185,15 +3461,74 @@ void ensure_pad_masks(int family)
         if (family == 5) make_switch_dpad_masks(rgba, fw, fh, g_front_mask[family]);
         if (family == 3 || family == 4)
             make_button_mask(rgba, fw, fh, kTouchSeed[family][0], kTouchSeed[family][1], g_touch_mask[family]);
-        /* Front bumpers fill every enclosed chamber inside the outline.
-         * Marks 8/9 sit in the upper chamber when a divider splits the bumper;
-         * marks 10/11 sit in the lower chamber. The mask stays at the sprite's
-         * full size so it cannot shift against the outline. */
-        const Mark left_bumper[2] = { ctrl_mark(family, 8), ctrl_mark(family, 10) };
-        const Mark right_bumper[2] = { ctrl_mark(family, 9), ctrl_mark(family, 11) };
-        make_front_bumper_mask(rgba, fw, fh, left_bumper, 2, g_front_mask[family][10]);
-        make_front_bumper_mask(rgba, fw, fh, right_bumper, 2, g_front_mask[family][11]);
-        const bool bumper_ok = pad_pixels(g_front_mask[family][10]) && pad_pixels(g_front_mask[family][11]);
+        bool bumper_ok = false;
+        if (family == 4) {
+            /* DualSense only: fill every enclosed chamber, including the strip
+             * above the inner divider. Other pads keep the earlier bumper fill. */
+            const Mark left_bumper[2] = { ctrl_mark(family, 8), ctrl_mark(family, 10) };
+            const Mark right_bumper[2] = { ctrl_mark(family, 9), ctrl_mark(family, 11) };
+            make_front_bumper_mask(rgba, fw, fh, left_bumper, 2, g_front_mask[family][10]);
+            make_front_bumper_mask(rgba, fw, fh, right_bumper, 2, g_front_mask[family][11]);
+            make_ps5_l1_cover(rgba, fw, fh, g_front_mask[family][10], g_ps5_l1_cover);
+            bumper_ok = pad_pixels(g_front_mask[family][10]) && pad_pixels(g_front_mask[family][11]);
+        } else {
+            size_t bn = 0;
+            std::vector<uint8_t> brgba;
+            int bw = 0, bh = 0;
+            const unsigned char* bumper_png = pad_bumper_png(family, &bn);
+            bumper_ok = bumper_png && bn && load_layer(bumper_png, bn, fw, fh, &brgba, &bw, &bh);
+            auto build_bumper_fill = [&](int id, bool right_half, std::vector<uint8_t>& fill, std::vector<uint8_t>& clip) {
+                fill.clear();
+                clip.clear();
+                if (bumper_ok) layer_half_fill(brgba, bw, bh, right_half, fill);
+                const Mark m = ctrl_mark(family, id);
+                union_flood(rgba, fw, fh, m.u, m.v, fill);
+                /* DS4 bumpers have a second chamber above the seed. */
+                if (family == 3) union_flood(rgba, fw, fh, m.u, 0.200f, fill);
+                /* Clip to the bumper layer, not the front flood, so fill cannot leak
+                 * past the white bumper stroke into the body. */
+                if (bumper_ok) layer_half_fill(brgba, bw, bh, right_half, clip);
+                else clip = fill;
+            };
+            std::vector<uint8_t> left_fill, right_fill, left_clip, right_clip;
+            build_bumper_fill(11, true, right_fill, right_clip);
+            build_bumper_fill(10, false, left_fill, left_clip);
+            /* DS4 L1 outlines can leave a corner gap that R1 does not.
+             * Mirror the clean right bumper onto the left so both corners fill alike. */
+            if (family == 3 && !right_fill.empty()) {
+                mirror_fill_h(right_fill, fw, fh, left_fill);
+                mirror_fill_h(right_clip, fw, fh, left_clip);
+            }
+            const int bumper_dilate = family == 3 ? 3 : 1;
+            std::vector<uint8_t> left_bumper = brgba;
+            if (family == 3 && bumper_ok) flip_rgba_h(left_bumper, bw, bh);
+            const std::vector<uint8_t>* right_bumper_rgba = bumper_ok ? &brgba : nullptr;
+            const std::vector<uint8_t>* left_bumper_rgba = bumper_ok ? (family == 3 ? &left_bumper : &brgba) : nullptr;
+            finish_bumper_fill(right_fill, rgba, fw, fh, bumper_dilate, right_clip.empty() ? nullptr : &right_clip,
+                               g_front_mask[family][11], right_bumper_rgba);
+            /* Finish the clean right chamber first, then mirror that mask onto L1
+             * so a left-side corner gap cannot survive the rebuild. */
+            if (family == 3 && !right_fill.empty()) {
+                mirror_fill_h(right_fill, fw, fh, left_fill);
+                clip_fill_inside_outline(left_fill, rgba, fw, fh);
+                clip_fill_outside_bright_stroke(left_fill, rgba, fw, fh);
+                /* DS4 outlines are not a perfect mirror, so a few L1 corner pixels
+                 * can sit outside the flipped R1 mask. Union the left chambers back
+                 * in, then clip again so those corners fill without leaving the stroke. */
+                const Mark left_mark = ctrl_mark(family, 10);
+                union_flood(rgba, fw, fh, left_mark.u, left_mark.v, left_fill);
+                union_flood(rgba, fw, fh, left_mark.u, 0.200f, left_fill);
+                clip_fill_inside_outline(left_fill, rgba, fw, fh);
+                clip_fill_outside_bright_stroke(left_fill, rgba, fw, fh);
+                std::vector<uint8_t> sil;
+                silhouette_mask(rgba, fw, fh, sil);
+                clip_fill_to_mask(left_fill, sil);
+                mask_from_fill_full(left_fill, fw, fh, g_front_mask[family][10]);
+            } else {
+                finish_bumper_fill(left_fill, rgba, fw, fh, bumper_dilate, left_clip.empty() ? nullptr : &left_clip,
+                                   g_front_mask[family][10], left_bumper_rgba);
+            }
+        }
         size_t touch_n = 0;
         std::vector<uint8_t> touch_rgba;
         int twid = 0, thgt = 0;
@@ -3285,6 +3620,7 @@ void upload_pad_family(int family)
     upload_pad_tex(g_led_front[family]);
     upload_pad_tex(g_led_top[family]);
     upload_pad_tex(g_touch_cover[family]);
+    if (family == 4) upload_pad_tex(g_ps5_l1_cover);
     g_pad_uploaded[family] = true;
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::fprintf(stderr, "[overlay] pad masks family %d upload %.1f ms\n", family, ms);
@@ -4364,6 +4700,9 @@ void draw_controller(const Fonts& fonts, float s)
     if (g_pad_face[g_family].tex)
         dl->AddImage(g_pad_face[g_family].tex->GetTexRef(), img_min, img_min + img_size, front_uv0, front_uv1,
                      IM_COL32(236, 236, 240, 255));
+    /* Cover the DualSense L1 speck after the sprite, without painting the bright stroke. */
+    if (g_family == 4 && hot[10])
+        draw_mask_uv(dl, g_ps5_l1_cover, img_min, img_min + img_size, front_uv0, front_uv1, 1.0f);
     if ((g_family == 3 || g_family == 4) && inside && !g_edit) {
         if (SDL_Gamepad* gp = pad0()) {
             const int pads = SDL_GetNumGamepadTouchpads(gp);
