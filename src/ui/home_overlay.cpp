@@ -2981,17 +2981,12 @@ bool flood_bumper_interior(const std::vector<uint8_t>& wall, int w, int h, int s
     return n > 40 && n < w * h / 8;
 }
 
-void make_front_bumper_mask(const std::vector<uint8_t>& rgba, int w, int h, float u, float v, PadTex& out)
+/* Flood one closed chamber from a seed. A seed on the stroke walks to the
+ * nearest open pixel. Walls are closed up to twice if a thin gap lets the
+ * flood escape. */
+bool flood_bumper_chamber(const std::vector<uint8_t>& outline, int w, int h, int sx, int sy,
+                          std::vector<uint8_t>& fill)
 {
-    if ((int)rgba.size() < w * h * 4 || w < 3 || h < 3) return;
-    std::vector<uint8_t> outline((size_t)w * h, 0);
-    for (int i = 0; i < w * h; i++)
-        if (outline_wall(rgba, i)) outline[(size_t)i] = 1;
-
-    int sx = (int)(u * (float)w);
-    int sy = (int)(v * (float)h);
-    std::vector<uint8_t> fill;
-    bool ok = false;
     std::vector<uint8_t> wall = outline;
     for (int close = 0; close <= 2; close++) {
         if (close > 0) dilate_walls(wall, w, h);
@@ -3013,12 +3008,90 @@ void make_front_bumper_mask(const std::vector<uint8_t>& rgba, int w, int h, floa
             }
             if (!found) continue;
         }
-        if (flood_bumper_interior(wall, w, h, tx, ty, fill)) {
-            ok = true;
-            break;
+        if (flood_bumper_interior(wall, w, h, tx, ty, fill)) return true;
+    }
+    return false;
+}
+
+/* Fill every enclosed pocket inside the bumper box. The background is flooded
+ * from the box border; a non-stroke pixel the flood cannot reach is interior.
+ * A pocket that opens into the controller body stays reachable and is left empty. */
+void fill_enclosed_bumper_pockets(const std::vector<uint8_t>& outline, int w, int h,
+                                  std::vector<uint8_t>& fill, int margin)
+{
+    int x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (!fill[(size_t)y * w + x]) continue;
+            if (x < x0) x0 = x;
+            if (y < y0) y0 = y;
+            if (x > x1) x1 = x;
+            if (y > y1) y1 = y;
         }
     }
+    if (x1 < x0) return;
+    x0 = std::max(0, x0 - margin);
+    y0 = std::max(0, y0 - margin);
+    x1 = std::min(w - 1, x1 + margin);
+    y1 = std::min(h - 1, y1 + margin);
+
+    std::vector<uint8_t> exterior((size_t)w * h, 0);
+    std::vector<int> stack;
+    auto push_ext = [&](int x, int y) {
+        if (x < x0 || y < y0 || x > x1 || y > y1) return;
+        const int i = y * w + x;
+        if (outline[(size_t)i] || exterior[(size_t)i]) return;
+        exterior[(size_t)i] = 1;
+        stack.push_back(i);
+    };
+    for (int x = x0; x <= x1; x++) {
+        push_ext(x, y0);
+        push_ext(x, y1);
+    }
+    for (int y = y0; y <= y1; y++) {
+        push_ext(x0, y);
+        push_ext(x1, y);
+    }
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        const int x = i % w, y = i / w;
+        push_ext(x - 1, y);
+        push_ext(x + 1, y);
+        push_ext(x, y - 1);
+        push_ext(x, y + 1);
+    }
+    for (int y = y0; y <= y1; y++) {
+        for (int x = x0; x <= x1; x++) {
+            const int i = y * w + x;
+            if (!outline[(size_t)i] && !exterior[(size_t)i]) fill[(size_t)i] = 1;
+        }
+    }
+}
+
+void make_front_bumper_mask(const std::vector<uint8_t>& rgba, int w, int h, const Mark* seeds, int nseed,
+                            PadTex& out)
+{
+    if ((int)rgba.size() < w * h * 4 || w < 3 || h < 3 || !seeds || nseed <= 0) return;
+    std::vector<uint8_t> outline((size_t)w * h, 0);
+    for (int i = 0; i < w * h; i++)
+        if (outline_wall(rgba, i)) outline[(size_t)i] = 1;
+
+    /* A bumper can be split by an inner stroke. Seed every chamber and keep
+     * the union, then fill any enclosed pocket those seeds did not reach. */
+    std::vector<uint8_t> fill((size_t)w * h, 0);
+    bool ok = false;
+    for (int s = 0; s < nseed; s++) {
+        const int sx = (int)(seeds[s].u * (float)w);
+        const int sy = (int)(seeds[s].v * (float)h);
+        std::vector<uint8_t> chamber;
+        if (!flood_bumper_chamber(outline, w, h, sx, sy, chamber)) continue;
+        ok = true;
+        for (int i = 0; i < w * h; i++)
+            if (chamber[(size_t)i]) fill[(size_t)i] = 1;
+    }
     if (!ok) return;
+    fill_enclosed_bumper_pockets(outline, w, h, fill, 28);
 
     /* Put the fill under the stroke so the redrawn outline covers the seam.
      * Only outline pixels that touch the interior are painted. */
@@ -3064,12 +3137,14 @@ void ensure_pad_masks(int family)
         if (family == 5) make_switch_dpad_masks(rgba, fw, fh, g_front_mask[family]);
         if (family == 3 || family == 4)
             make_button_mask(rgba, fw, fh, kTouchSeed[family][0], kTouchSeed[family][1], g_touch_mask[family]);
-        /* Front bumpers are a closed flood of the outline sprite. The mask
-         * stays at the sprite's full size so it cannot shift against the outline. */
-        const Mark left_bumper = ctrl_mark(family, 10);
-        const Mark right_bumper = ctrl_mark(family, 11);
-        make_front_bumper_mask(rgba, fw, fh, left_bumper.u, left_bumper.v, g_front_mask[family][10]);
-        make_front_bumper_mask(rgba, fw, fh, right_bumper.u, right_bumper.v, g_front_mask[family][11]);
+        /* Front bumpers fill every enclosed chamber inside the outline.
+         * Marks 8/9 sit in the upper chamber when a divider splits the bumper;
+         * marks 10/11 sit in the lower chamber. The mask stays at the sprite's
+         * full size so it cannot shift against the outline. */
+        const Mark left_bumper[2] = { ctrl_mark(family, 8), ctrl_mark(family, 10) };
+        const Mark right_bumper[2] = { ctrl_mark(family, 9), ctrl_mark(family, 11) };
+        make_front_bumper_mask(rgba, fw, fh, left_bumper, 2, g_front_mask[family][10]);
+        make_front_bumper_mask(rgba, fw, fh, right_bumper, 2, g_front_mask[family][11]);
         const bool bumper_ok = pad_pixels(g_front_mask[family][10]) && pad_pixels(g_front_mask[family][11]);
         size_t touch_n = 0;
         std::vector<uint8_t> touch_rgba;
