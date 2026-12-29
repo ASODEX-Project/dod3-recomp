@@ -2292,15 +2292,11 @@ msgid "RAM"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "GB"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Disk"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "GPU temperature"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "CPU temperature"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
@@ -2312,12 +2308,12 @@ msgid "CPU"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "GB"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
 msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on marks this session Casual."
 msgstr "Hemen uygulanır ve dod3.ini dosyasına kaydedilir. Herhangi bir hileyi açmak bu oturumu Casual yapar."
+
+#: src/ui/home_overlay.cpp
+msgid "Loading..."
+msgstr ""
 
 #: src/ui/home_overlay.cpp
 msgid "Custom lightbar on"

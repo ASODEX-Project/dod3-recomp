@@ -932,6 +932,9 @@ void dod3_overlay_vulkan_end(void (*shutdown)())
 {
     if (g_ctx) {
         ImGui::SetCurrentContext(g_ctx);
+#ifdef DOD3_HOME_OVERLAY
+        dod3_home_overlay_shutdown();
+#endif
         if (shutdown) shutdown();
         ImGui::DestroyContext(g_ctx);
         g_ctx = nullptr;

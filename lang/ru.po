@@ -2306,16 +2306,12 @@ msgid "RAM"
 msgstr "ОЗУ"
 
 #: src/ui/home_overlay.cpp
+msgid "GB"
+msgstr "ГБ"
+
+#: src/ui/home_overlay.cpp
 msgid "Disk"
 msgstr "Диск"
-
-#: src/ui/home_overlay.cpp
-msgid "GPU temperature"
-msgstr "Температура ГП"
-
-#: src/ui/home_overlay.cpp
-msgid "CPU temperature"
-msgstr "Температура ЦП"
 
 #: src/ui/home_overlay.cpp
 msgid "GPU"
@@ -2326,12 +2322,12 @@ msgid "CPU"
 msgstr "ЦП"
 
 #: src/ui/home_overlay.cpp
-msgid "GB"
-msgstr "ГБ"
-
-#: src/ui/home_overlay.cpp
 msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on marks this session Casual."
 msgstr "Применяются сразу и сохраняются в dod3.ini. Если включить любой чит, эта сессия считается Casual."
+
+#: src/ui/home_overlay.cpp
+msgid "Loading..."
+msgstr "Загрузка..."
 
 #: src/ui/home_overlay.cpp
 msgid "Custom lightbar on"
@@ -5655,3 +5651,7 @@ msgstr "Порт и установленная игра одной папкой 
 #~ msgstr "Цвет при низком HP"
 #~ msgid "Intoner Mode color"
 #~ msgstr "Цвет в режиме Интонера"
+#~ msgid "GPU temperature"
+#~ msgstr "Температура ГП"
+#~ msgid "CPU temperature"
+#~ msgstr "Температура ЦП"

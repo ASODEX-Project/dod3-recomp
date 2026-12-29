@@ -2292,15 +2292,11 @@ msgid "RAM"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "GB"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "Disk"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "GPU temperature"
-msgstr ""
-
-#: src/ui/home_overlay.cpp
-msgid "CPU temperature"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
@@ -2312,11 +2308,11 @@ msgid "CPU"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "GB"
+msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on marks this session Casual."
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on marks this session Casual."
+msgid "Loading..."
 msgstr ""
 
 #: src/ui/home_overlay.cpp

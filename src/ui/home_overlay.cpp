@@ -74,6 +74,19 @@ const char* dod3_settings_path();
 void dod3_overlay_perf_stats(float* fps, float* ms, float* worst);
 int dod3_overlay_perf_mode();
 
+std::thread g_pad_worker;
+std::atomic<bool> g_pad_stop{false};
+
+void join_pad_assets()
+{
+    g_pad_stop.store(true, std::memory_order_relaxed);
+    if (g_pad_worker.joinable()) g_pad_worker.join();
+}
+
+struct PadAssetsJoin {
+    ~PadAssetsJoin() { join_pad_assets(); }
+} g_pad_assets_join;
+
 namespace {
 
 using namespace dod3setup::look;
@@ -349,6 +362,8 @@ void persist_ini(const char* key, const char* value)
     dod3::ini_write(std::filesystem::u8path(path), { { key, value } });
 }
 
+void start_pad_assets();
+
 void set_open(bool on)
 {
     const bool was = g_open.exchange(on);
@@ -368,6 +383,7 @@ void set_open(bool on)
     g_chord_prev = false;
     g_focus_tab = -1;
     fprintf(stderr, "[home] overlay %s\n", on ? "open" : "closed");
+    if (on) start_pad_assets();
 }
 
 void toggle()
@@ -1177,7 +1193,15 @@ bool g_cheats_drawn = false;
 void warm_cheats(const Fonts& fonts, float s)
 {
     if (g_cheats_warmed) return;
+    /* ImGui 1.92 PushFont rasterizes through the current atlas. That is only
+     * valid inside NewFrame/EndFrame, after the backend has a context. */
+    ImGuiContext* ctx = ImGui::GetCurrentContext();
+    if (!ctx || !ctx->WithinFrameScope || !fonts.regular || !ImGui::GetIO().Fonts) {
+        std::fprintf(stderr, "[overlay] cheats warm skipped: imgui frame not ready\n");
+        return;
+    }
     g_cheats_warmed = true;
+    std::fprintf(stderr, "[overlay] cheats warm begin\n");
     const auto t0 = std::chrono::steady_clock::now();
     auto px = [s](float v) { return v * s; };
     ImGui::PushFont(fonts.regular, px(13.5f));
@@ -1332,10 +1356,11 @@ struct PadTex {
     bool tried = false;
 };
 PadTex g_pad_tex[6];
-bool g_pad_cpu_build = false;
+std::atomic<bool> g_pad_cpu_build{false};
 std::atomic<int> g_pad_cpu_state{0}; /* 0 idle, 1 building, 2 ready */
 bool g_pad_uploaded[6] = {};
-std::thread g_pad_worker;
+std::chrono::steady_clock::time_point g_assets_t0{};
+bool g_assets_done_logged = false;
 
 uint8_t* pad_pixels(PadTex& t)
 {
@@ -1354,8 +1379,11 @@ void store_pad_tex(PadTex& out, std::vector<uint8_t>& rgba, int w, int h)
     out.w = w;
     out.h = h;
     out.tried = true;
-    if (g_pad_cpu_build) {
-        out.cpu.swap(rgba);
+    if (g_pad_cpu_build.load(std::memory_order_relaxed)) {
+        /* Copy. The top-sprite path keeps reading rgba after this returns:
+         * content_uv, the shoulder masks, and the lightbar fallback all use it.
+         * swap() left that vector empty, and the next alpha read was address 3. */
+        out.cpu = rgba;
         out.tex = nullptr;
         return;
     }
@@ -1364,6 +1392,8 @@ void store_pad_tex(PadTex& out, std::vector<uint8_t>& rgba, int w, int h)
 
 const unsigned char* pad_png(int family, size_t* n)
 {
+    if (n) *n = 0;
+    if (!n || family < 1 || family > 5) return nullptr;
     switch (family) {
     case 1: *n = sizeof kPadPng_xbox; return kPadPng_xbox;
     case 2: *n = sizeof kPadPng_ps3; return kPadPng_ps3;
@@ -1413,6 +1443,8 @@ float g_front_uv[6][4] = {};  /* u0, v0, u1, v1 of the visible front-view art */
 
 const unsigned char* pad_touch_png(int family, size_t* n)
 {
+    if (n) *n = 0;
+    if (!n || family < 1 || family > 5) return nullptr;
     switch (family) {
     case 3: *n = sizeof kPadPng_ps4_touch; return kPadPng_ps4_touch;
     case 4: *n = sizeof kPadPng_ps5_touch; return kPadPng_ps5_touch;
@@ -1422,6 +1454,8 @@ const unsigned char* pad_touch_png(int family, size_t* n)
 
 const unsigned char* pad_led_png(int family, size_t* n)
 {
+    if (n) *n = 0;
+    if (!n || family < 1 || family > 5) return nullptr;
     switch (family) {
     case 3: *n = sizeof kPadPng_ps4_led; return kPadPng_ps4_led;
     case 4: *n = sizeof kPadPng_ps5_led; return kPadPng_ps5_led;
@@ -1431,6 +1465,8 @@ const unsigned char* pad_led_png(int family, size_t* n)
 
 const unsigned char* pad_led_top_png(int family, size_t* n)
 {
+    if (n) *n = 0;
+    if (!n || family < 1 || family > 5) return nullptr;
     switch (family) {
     case 3: *n = sizeof kPadPng_ps4_led_top; return kPadPng_ps4_led_top;
     case 4: *n = sizeof kPadPng_ps5_led_top; return kPadPng_ps5_led_top;
@@ -1440,6 +1476,8 @@ const unsigned char* pad_led_top_png(int family, size_t* n)
 
 const unsigned char* pad_top_png(int family, size_t* n)
 {
+    if (n) *n = 0;
+    if (!n || family < 1 || family > 5) return nullptr;
     switch (family) {
     case 1: *n = sizeof kPadPng_xbox_top; return kPadPng_xbox_top;
     case 2: *n = sizeof kPadPng_ps3_top; return kPadPng_ps3_top;
@@ -1452,6 +1490,8 @@ const unsigned char* pad_top_png(int family, size_t* n)
 
 const unsigned char* pad_face_png(int family, size_t* n)
 {
+    if (n) *n = 0;
+    if (!n || family < 1 || family > 5) return nullptr;
     switch (family) {
     case 1: *n = sizeof kPadPng_xbox_face; return kPadPng_xbox_face;
     case 2: *n = sizeof kPadPng_ps3_face; return kPadPng_ps3_face;
@@ -1464,6 +1504,14 @@ const unsigned char* pad_face_png(int family, size_t* n)
 
 void content_uv(const std::vector<uint8_t>& rgba, int w, int h, float* uv)
 {
+    if (w <= 0 || h <= 0 || (int)rgba.size() < w * h * 4) {
+        std::fprintf(stderr, "[overlay] content_uv skipped: rgba %zu for %dx%d\n", rgba.size(), w, h);
+        uv[0] = 0;
+        uv[1] = 0;
+        uv[2] = 1;
+        uv[3] = 1;
+        return;
+    }
     int x0 = w, y0 = h, x1 = 0, y1 = 0;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
@@ -3242,40 +3290,60 @@ void upload_pad_family(int family)
     std::fprintf(stderr, "[overlay] pad masks family %d upload %.1f ms\n", family, ms);
 }
 
-void start_pad_mask_worker()
+void start_pad_assets()
 {
     int expected = 0;
     if (!g_pad_cpu_state.compare_exchange_strong(expected, 1)) return;
+    g_pad_stop.store(false, std::memory_order_relaxed);
+    g_assets_t0 = std::chrono::steady_clock::now();
+    std::fprintf(stderr, "[overlay] assets prepare start\n");
+    /* The job owns its loop. It reads embedded sprites, writes only CPU
+     * buffers, and never touches ImGui or the graphics device. */
     g_pad_worker = std::thread([] {
-        const auto t0 = std::chrono::steady_clock::now();
-        g_pad_cpu_build = true;
+        g_pad_cpu_build.store(true, std::memory_order_relaxed);
         for (int family = 1; family <= 5; family++) {
-            const auto f0 = std::chrono::steady_clock::now();
+            if (g_pad_stop.load(std::memory_order_relaxed)) break;
+            if (family < 1 || family > 5) continue;
             decode_pad_front(family);
             ensure_pad_masks(family);
-            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - f0).count();
-            std::fprintf(stderr, "[overlay] pad masks family %d cpu %.1f ms\n", family, ms);
         }
-        g_pad_cpu_build = false;
-        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        std::fprintf(stderr, "[overlay] pad mask worker cpu done %.1f ms\n", ms);
+        g_pad_cpu_build.store(false, std::memory_order_relaxed);
         g_pad_cpu_state.store(2, std::memory_order_release);
     });
-    g_pad_worker.detach();
-    std::fprintf(stderr, "[overlay] pad mask worker started\n");
+}
+
+bool pad_assets_ready()
+{
+    if (g_pad_cpu_state.load(std::memory_order_acquire) != 2) return false;
+    for (int family = 1; family <= 5; family++)
+        if (!g_pad_uploaded[family]) return false;
+    return true;
 }
 
 void pump_pad_mask_uploads(int prefer)
 {
-    start_pad_mask_worker();
     if (g_pad_cpu_state.load(std::memory_order_acquire) != 2) return;
     if (prefer >= 1 && prefer <= 5) upload_pad_family(prefer);
     for (int family = 1; family <= 5; family++) {
-        if (!g_pad_uploaded[family]) {
-            upload_pad_family(family);
-            break;
-        }
+        if (!g_pad_uploaded[family]) upload_pad_family(family);
     }
+    if (!g_assets_done_logged && pad_assets_ready()) {
+        g_assets_done_logged = true;
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - g_assets_t0).count();
+        std::fprintf(stderr, "[overlay] assets prepare done %.1f ms\n", ms);
+    }
+}
+
+void draw_assets_loading(float s)
+{
+    const char* label = tr("Loading...");
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const ImVec2 ts = ImGui::CalcTextSize(label);
+    const ImVec2 pos = ImGui::GetCursorPos();
+    ImGui::SetCursorPos(ImVec2(pos.x + std::max(0.0f, (avail.x - ts.x) * 0.5f),
+                               pos.y + std::max(0.0f, (avail.y - ts.y) * 0.5f)));
+    ImGui::TextUnformatted(label);
+    (void)s;
 }
 
 void draw_mask_uv(ImDrawList* dl, const PadTex& mask, ImVec2 a, ImVec2 b, ImVec2 uv0, ImVec2 uv1, float amount)
@@ -4605,7 +4673,6 @@ float dod3_home_overlay_list_scroll()
 
 void dod3_home_overlay_poll()
 {
-    start_pad_mask_worker();
     lightbar_tick();
     const bool guide = guide_held();
     const bool south = south_held();
@@ -4849,6 +4916,11 @@ void dod3_home_overlay_idle(ImGuiIO& io)
 void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
 {
     if (!g_open.load()) return;
+    static bool logged_draw = false;
+    if (!logged_draw) {
+        logged_draw = true;
+        std::fprintf(stderr, "[overlay] draw begin\n");
+    }
     /* PushFont sizes below are already in pixels. FontScaleMain must stay 1
      * or those sizes are multiplied a second time. */
     ImGui::GetStyle().FontScaleMain = 1.0f;
@@ -4857,7 +4929,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     if (s > 1.0f) s = 1.0f + (s - 1.0f) * 0.42f;
     if (s < 0.85f) s = 0.85f;
     auto px = [s](float v) { return v * s; };
-    warm_cheats(fonts, s);
+    if (pad_assets_ready()) warm_cheats(fonts, s);
 
     ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(W, H), ImGuiCond_Always);
@@ -4963,7 +5035,9 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                 if (i == kController) body_flags |= ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
                 if (i == kStatus) body_flags |= ImGuiWindowFlags_NoNav;
                 ImGui::BeginChild("##tabbody", ImVec2(0, -footer), ImGuiChildFlags_None, body_flags);
-                if (i == kStatus) {
+                if (!pad_assets_ready()) {
+                    draw_assets_loading(s);
+                } else if (i == kStatus) {
                     if (g_focus_tab == kStatus) g_focus_tab = -1;
                     if (g_nav == kNavCategory) {
                         g_nav = kNavTabs;
@@ -5104,6 +5178,13 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
 }
 
 #endif
+
+void dod3_home_overlay_shutdown()
+{
+#ifdef DOD3_HOME_OVERLAY
+    join_pad_assets();
+#endif
+}
 
 #ifndef DOD3_HOME_OVERLAY
 bool dod3_home_overlay_open() { return false; }

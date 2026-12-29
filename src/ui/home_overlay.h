@@ -27,6 +27,8 @@ void dod3_home_overlay_poll();
 bool dod3_home_overlay_open();
 /* Right-stick and Page Up / Page Down motion for the overlay's lists, in pixels this frame. */
 float dod3_home_overlay_list_scroll();
+/* Join the pad-asset worker. Safe to call when preparation never started. */
+void dod3_home_overlay_shutdown();
 
 #ifdef DOD3_HOME_OVERLAY
 /* Mouse, keyboard and pad to ImGui while the overlay is open. */

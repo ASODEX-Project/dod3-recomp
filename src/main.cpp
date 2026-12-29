@@ -1174,6 +1174,7 @@ extern "C" int dod3_android_restart_to_launcher(void);   /* src/os/android/devic
     while (ps3_savedata_busy() && std::chrono::steady_clock::now() < deadline)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     fprintf(stderr, "[rsx] window closed -- exiting\n");
+    dod3_home_overlay_shutdown();
     rsx_draw_engine_session_report();
     fflush(stdout);
     fflush(stderr);
