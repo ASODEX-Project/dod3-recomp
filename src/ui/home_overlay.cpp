@@ -1152,8 +1152,33 @@ void draw_status(const Fonts& fonts, float s, int api)
     ImGui::PopFont();
 }
 
+bool g_cheats_warmed = false;
+bool g_cheats_drawn = false;
+
+/* ImGui 1.92 rasterizes a glyph the first time it is drawn. The Cheats tab
+ * is the first place several Russian lines appear, so warm those glyphs on
+ * the first overlay frame instead of on the tab switch. */
+void warm_cheats(const Fonts& fonts, float s)
+{
+    if (g_cheats_warmed) return;
+    g_cheats_warmed = true;
+    const auto t0 = std::chrono::steady_clock::now();
+    auto px = [s](float v) { return v * s; };
+    ImGui::PushFont(fonts.regular, px(13.5f));
+    ImGui::CalcTextSize(tr("These apply immediately and are saved to dod3.ini. Turning any cheat on marks this session Casual."));
+    for (int i = 0; i < 6; i++) {
+        (void)dod3_cheat_enabled(kCheatKeys[i]);
+        ImGui::CalcTextSize(tr(kCheatLabels[i]));
+        ImGui::CalcTextSize(tr(kCheatDescs[i]));
+    }
+    ImGui::PopFont();
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::fprintf(stderr, "[overlay] cheats warm %.1f ms\n", ms);
+}
+
 void draw_cheats(const Fonts& fonts, float s)
 {
+    const auto t0 = std::chrono::steady_clock::now();
     auto px = [s](float v) { return v * s; };
     ImGui::PushFont(fonts.regular, px(13.5f));
     ImGui::Indent(px(8));
@@ -1175,6 +1200,11 @@ void draw_cheats(const Fonts& fonts, float s)
     ImGui::PopStyleVar();
     ImGui::Unindent(px(8));
     ImGui::PopFont();
+    if (!g_cheats_drawn) {
+        g_cheats_drawn = true;
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::fprintf(stderr, "[overlay] cheats first draw %.1f ms\n", ms);
+    }
 }
 
 struct Pt { float x, y; };
@@ -4736,6 +4766,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     if (s > 1.0f) s = 1.0f + (s - 1.0f) * 0.42f;
     if (s < 0.85f) s = 0.85f;
     auto px = [s](float v) { return v * s; };
+    warm_cheats(fonts, s);
 
     ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(W, H), ImGuiCond_Always);
