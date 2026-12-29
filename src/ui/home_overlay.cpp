@@ -3167,6 +3167,18 @@ void ensure_pad_masks(int family)
             mirror_fill_h(right_fill, fw, fh, left_fill);
             clip_fill_inside_outline(left_fill, rgba, fw, fh);
             clip_fill_outside_bright_stroke(left_fill, rgba, fw, fh);
+            /* DS4 outlines are not a perfect mirror, so a few L1 corner pixels
+             * can sit outside the flipped R1 mask. Union the left chambers back
+             * in, then clip again so those corners fill without leaving the stroke. */
+            const Mark left_mark = ctrl_mark(family, 10);
+            union_flood(rgba, fw, fh, left_mark.u, left_mark.v, left_fill);
+            if (family == 3) union_flood(rgba, fw, fh, left_mark.u, 0.200f, left_fill);
+            if (family == 4) union_flood(rgba, fw, fh, left_mark.u, 0.205f, left_fill);
+            clip_fill_inside_outline(left_fill, rgba, fw, fh);
+            clip_fill_outside_bright_stroke(left_fill, rgba, fw, fh);
+            std::vector<uint8_t> sil;
+            silhouette_mask(rgba, fw, fh, sil);
+            clip_fill_to_mask(left_fill, sil);
             mask_from_fill_full(left_fill, fw, fh, g_front_mask[family][10]);
         } else {
             finish_bumper_fill(left_fill, rgba, fw, fh, bumper_dilate, left_clip.empty() ? nullptr : &left_clip,
