@@ -61,6 +61,7 @@ extern "C" int rsx_vulkan_engine_cursor(float* x, float* y, unsigned* buttons);
 #endif
 #include <filesystem>
 #include <string>
+#include <thread>
 #include <vector>
 
 extern "C" int cellPad_host_kind(uint32_t port);
@@ -1280,10 +1281,40 @@ ImVec2 mark_at(ImVec2 img_min, ImVec2 img_size, const Mark& m)
 
 struct PadTex {
     ImTextureData* tex = nullptr;
+    std::vector<uint8_t> cpu;
     int w = 0, h = 0;
     bool tried = false;
 };
 PadTex g_pad_tex[6];
+bool g_pad_cpu_build = false;
+std::atomic<int> g_pad_cpu_state{0}; /* 0 idle, 1 building, 2 ready */
+bool g_pad_uploaded[6] = {};
+std::thread g_pad_worker;
+
+uint8_t* pad_pixels(PadTex& t)
+{
+    if (t.tex && t.tex->Pixels) return t.tex->Pixels;
+    if (!t.cpu.empty()) return t.cpu.data();
+    return nullptr;
+}
+
+void pad_mark_dirty(PadTex& t)
+{
+    if (t.tex && t.tex->Status == ImTextureStatus_OK) t.tex->SetStatus(ImTextureStatus_WantUpdates);
+}
+
+void store_pad_tex(PadTex& out, std::vector<uint8_t>& rgba, int w, int h)
+{
+    out.w = w;
+    out.h = h;
+    out.tried = true;
+    if (g_pad_cpu_build) {
+        out.cpu.swap(rgba);
+        out.tex = nullptr;
+        return;
+    }
+    out.tex = art_texture(rgba, w, h);
+}
 
 const unsigned char* pad_png(int family, size_t* n)
 {
@@ -1297,20 +1328,24 @@ const unsigned char* pad_png(int family, size_t* n)
     }
 }
 
+void decode_pad_front(int family)
+{
+    if (family < 1 || family > 5) return;
+    PadTex& t = g_pad_tex[family];
+    if (t.tried) return;
+    t.tried = true;
+    size_t n = 0;
+    const unsigned char* png = pad_png(family, &n);
+    if (!png || !n) return;
+    std::vector<uint8_t> file(png, png + n), rgba;
+    if (dod3setup::png_rgba(file, &rgba, &t.w, &t.h) && t.w > 0 && t.h > 0)
+        store_pad_tex(t, rgba, t.w, t.h);
+}
+
 ImTextureData* pad_texture(int family, int* w, int* h)
 {
     if (family < 1 || family > 5) return nullptr;
     PadTex& t = g_pad_tex[family];
-    if (!t.tried) {
-        t.tried = true;
-        size_t n = 0;
-        const unsigned char* png = pad_png(family, &n);
-        if (png && n) {
-            std::vector<uint8_t> file(png, png + n), rgba;
-            if (dod3setup::png_rgba(file, &rgba, &t.w, &t.h) && t.w > 0 && t.h > 0)
-                t.tex = art_texture(rgba, t.w, t.h);
-        }
-    }
     if (w) *w = t.w;
     if (h) *h = t.h;
     return t.tex;
@@ -1476,8 +1511,7 @@ void mask_from_fill(const std::vector<uint8_t>& fill, int w, int h, PadTex& out)
     halve_rgba(mask, w, h);
     out.w = w;
     out.h = h;
-    out.tex = art_texture(mask, w, h);
-    out.tried = true;
+    store_pad_tex(out, mask, w, h);
 }
 
 void mask_from_fill_full(const std::vector<uint8_t>& fill, int w, int h, PadTex& out)
@@ -1492,8 +1526,7 @@ void mask_from_fill_full(const std::vector<uint8_t>& fill, int w, int h, PadTex&
     }
     out.w = w;
     out.h = h;
-    out.tex = art_texture(mask, w, h);
-    out.tried = true;
+    store_pad_tex(out, mask, w, h);
 }
 
 bool flood_fill(const std::vector<uint8_t>& src, int w, int h, int sx, int sy, std::vector<uint8_t>& fill)
@@ -2216,10 +2249,7 @@ void texture_from_glow(const std::vector<uint8_t>& fill, int w, int h, PadTex& o
         tex[(size_t)i * 4 + 3] = a;
     }
     halve_rgba(tex, w, h);
-    out.w = w;
-    out.h = h;
-    out.tex = art_texture(tex, w, h);
-    out.tried = true;
+    store_pad_tex(out, tex, w, h);
 }
 
 /* Front views only light the strips that glow on the controller. The DS4 V2
@@ -2444,8 +2474,9 @@ void fade_led_alpha(std::vector<uint8_t>& tex, int w, int h, bool from_top, floa
 
 void fade_top_led_caps(PadTex& tex)
 {
-    if (!tex.tex || !tex.tex->Pixels) return;
-    const int w = tex.tex->Width, h = tex.tex->Height;
+    uint8_t* px = pad_pixels(tex);
+    if (!px) return;
+    const int w = tex.w, h = tex.h;
     auto ease = [](float k) {
         if (k < 0.0f) k = 0.0f;
         if (k > 1.0f) k = 1.0f;
@@ -2457,7 +2488,7 @@ void fade_top_led_caps(PadTex& tex)
         int x0 = w, x1 = -1, y0 = h, y1 = -1;
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
-                if (tex.tex->Pixels[((size_t)y * w + x) * 4 + 3] < 12) continue;
+                if (px[((size_t)y * w + x) * 4 + 3] < 12) continue;
                 if (left_side ? x >= mid : x < mid) continue;
                 if (x < x0) x0 = x;
                 if (x > x1) x1 = x;
@@ -2476,7 +2507,7 @@ void fade_top_led_caps(PadTex& tex)
             if (x < 0 || y < 0 || x >= w || y >= h) return;
             if (left_side ? x >= mid : x < mid) return;
             const int i = y * w + x;
-            if (tex.tex->Pixels[(size_t)i * 4 + 3] < 12 || dist[(size_t)i] == 0) return;
+            if (px[(size_t)i * 4 + 3] < 12 || dist[(size_t)i] == 0) return;
             dist[(size_t)i] = 0;
             queue.push_back(i);
         };
@@ -2484,7 +2515,7 @@ void fade_top_led_caps(PadTex& tex)
         int upper_y = y0, lower_y = y1;
         for (int y = y0; y <= y1; y++) {
             for (int x = x0; x <= x1; x++) {
-                if (tex.tex->Pixels[((size_t)y * w + x) * 4 + 3] < 12) continue;
+                if (px[((size_t)y * w + x) * 4 + 3] < 12) continue;
                 if (y <= ymid) {
                     if (left_side ? x > upper_x : x < upper_x) {
                         upper_x = x;
@@ -2508,7 +2539,7 @@ void fade_top_led_caps(PadTex& tex)
             const bool ok[4] = { x > 0, x < w - 1, y > 0, y < h - 1 };
             for (int k = 0; k < 4; k++) {
                 if (!ok[k] || dist[(size_t)nb[k]] <= dist[(size_t)i] + 1) continue;
-                if (tex.tex->Pixels[(size_t)nb[k] * 4 + 3] < 12) continue;
+                if (px[(size_t)nb[k] * 4 + 3] < 12) continue;
                 if (left_side ? (nb[k] % w) >= mid : (nb[k] % w) < mid) continue;
                 dist[(size_t)nb[k]] = dist[(size_t)i] + 1;
                 queue.push_back(nb[k]);
@@ -2518,7 +2549,7 @@ void fade_top_led_caps(PadTex& tex)
         for (int y = y0; y <= y1; y++) {
             for (int x = x0; x <= x1; x++) {
                 const int i = y * w + x;
-                uint8_t& a = tex.tex->Pixels[(size_t)i * 4 + 3];
+                uint8_t& a = px[(size_t)i * 4 + 3];
                 if (a < 12) continue;
                 const int d = dist[(size_t)i];
                 if (d >= fade) continue;
@@ -2528,13 +2559,14 @@ void fade_top_led_caps(PadTex& tex)
     };
     fade_side(true);
     fade_side(false);
-    if (tex.tex->Status == ImTextureStatus_OK) tex.tex->SetStatus(ImTextureStatus_WantUpdates);
+    pad_mark_dirty(tex);
 }
 
 void clip_led_to_fill(PadTex& tex, const std::vector<uint8_t>& fill, int src_w, int src_h,
                       const std::vector<uint8_t>* layer = nullptr)
 {
-    if (!tex.tex || !tex.tex->Pixels || fill.empty()) return;
+    uint8_t* pixels = pad_pixels(tex);
+    if (!pixels || fill.empty()) return;
     std::vector<uint8_t> channel = fill;
     /* Keep the glow on the channel fill. A dilate let the halo sit outside the stroke. */
     if (layer && (int)layer->size() >= src_w * src_h * 4) {
@@ -2569,7 +2601,7 @@ void clip_led_to_fill(PadTex& tex, const std::vector<uint8_t>& fill, int src_w, 
         for (int i = 0; i < src_w * src_h; i++)
             if (exterior[(size_t)i]) channel[(size_t)i] = 0;
     }
-    const int w = tex.tex->Width, h = tex.tex->Height;
+    const int w = tex.w, h = tex.h;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
             int inside = 0, total = 0;
@@ -2588,52 +2620,55 @@ void clip_led_to_fill(PadTex& tex, const std::vector<uint8_t>& fill, int src_w, 
                 inside = channel[(size_t)sy * src_w + sx] ? 1 : 0;
                 total = 1;
             }
-            uint8_t& a = tex.tex->Pixels[((size_t)y * w + x) * 4 + 3];
+            uint8_t& a = pixels[((size_t)y * w + x) * 4 + 3];
             if (inside == 0) a = 0;
             else if (inside < total) a = (uint8_t)((int)a * inside / total);
         }
     }
-    if (tex.tex->Status == ImTextureStatus_OK) tex.tex->SetStatus(ImTextureStatus_WantUpdates);
+    pad_mark_dirty(tex);
 }
 
 void fade_pad_led(PadTex& tex, bool from_top, float portion)
 {
-    if (!tex.tex || !tex.tex->Pixels) return;
-    std::vector<uint8_t> px(tex.tex->Pixels, tex.tex->Pixels + (size_t)tex.tex->Width * tex.tex->Height * 4);
-    fade_led_alpha(px, tex.tex->Width, tex.tex->Height, from_top, portion);
-    memcpy(tex.tex->Pixels, px.data(), px.size());
-    if (tex.tex->Status == ImTextureStatus_OK) tex.tex->SetStatus(ImTextureStatus_WantUpdates);
+    uint8_t* pixels = pad_pixels(tex);
+    if (!pixels) return;
+    std::vector<uint8_t> px(pixels, pixels + (size_t)tex.w * tex.h * 4);
+    fade_led_alpha(px, tex.w, tex.h, from_top, portion);
+    memcpy(pixels, px.data(), px.size());
+    pad_mark_dirty(tex);
 }
 
 void mirror_led_texture(PadTex& tex)
 {
-    if (!tex.tex || !tex.tex->Pixels) return;
-    const int w = tex.tex->Width, h = tex.tex->Height;
+    uint8_t* pixels = pad_pixels(tex);
+    if (!pixels) return;
+    const int w = tex.w, h = tex.h;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w / 2; x++) {
-            unsigned char* left = tex.tex->Pixels + ((size_t)y * w + x) * 4;
-            unsigned char* right = tex.tex->Pixels + ((size_t)y * w + (w - 1 - x)) * 4;
+            unsigned char* left = pixels + ((size_t)y * w + x) * 4;
+            unsigned char* right = pixels + ((size_t)y * w + (w - 1 - x)) * 4;
             for (int c = 0; c < 4; c++) right[c] = left[c];
         }
     }
-    if (tex.tex->Status == ImTextureStatus_OK) tex.tex->SetStatus(ImTextureStatus_WantUpdates);
+    pad_mark_dirty(tex);
 }
 
 void soften_led_alpha(PadTex& tex)
 {
-    if (!tex.tex || !tex.tex->Pixels) return;
-    const int w = tex.tex->Width, h = tex.tex->Height;
-    std::vector<uint8_t> src(tex.tex->Pixels, tex.tex->Pixels + (size_t)w * h * 4);
+    uint8_t* pixels = pad_pixels(tex);
+    if (!pixels) return;
+    const int w = tex.w, h = tex.h;
+    std::vector<uint8_t> src(pixels, pixels + (size_t)w * h * 4);
     for (int y = 1; y < h - 1; y++) {
         for (int x = 1; x < w - 1; x++) {
             int sum = 0;
             for (int dy = -1; dy <= 1; dy++)
                 for (int dx = -1; dx <= 1; dx++)
                     sum += src[((size_t)(y + dy) * w + (x + dx)) * 4 + 3];
-            tex.tex->Pixels[((size_t)y * w + x) * 4 + 3] = (uint8_t)(sum / 9);
+            pixels[((size_t)y * w + x) * 4 + 3] = (uint8_t)(sum / 9);
         }
     }
-    if (tex.tex->Status == ImTextureStatus_OK) tex.tex->SetStatus(ImTextureStatus_WantUpdates);
+    pad_mark_dirty(tex);
 }
 
 void texture_from_led_layer(const std::vector<uint8_t>& rgba, int w, int h, PadTex& out, bool front, int family)
@@ -2648,7 +2683,7 @@ void texture_from_led_layer(const std::vector<uint8_t>& rgba, int w, int h, PadT
     const bool thin = family == 4;
     dilate_mask(fill, w, h, thin ? 0 : (front ? 1 : 2));
     texture_from_glow(fill, w, h, out, thin ? 1 : (front ? 2 : 3));
-    if (family == 4 && out.tex) {
+    if (family == 4 && pad_pixels(out)) {
         soften_led_alpha(out);
         if (front) mirror_led_texture(out);
         if (front) fade_pad_led(out, false, 0.18f);
@@ -2712,7 +2747,7 @@ void led_fallback_front(const std::vector<uint8_t>& rgba, int w, int h, int fami
     if (filled < 20) return;
     if (family != 4) dilate_mask(fill, w, h, 1);
     texture_from_glow(fill, w, h, out, 2);
-    if (family == 4 && out.tex) {
+    if (family == 4 && pad_pixels(out)) {
         soften_led_alpha(out);
         mirror_led_texture(out);
         fade_pad_led(out, false, 0.18f);
@@ -2727,7 +2762,7 @@ void led_fallback_top(const std::vector<uint8_t>& rgba, int w, int h, int family
     if (family == 4) {
         trim_top_led(fill, w, h, family);
         texture_from_glow(fill, w, h, out, 1);
-        if (out.tex) {
+        if (pad_pixels(out)) {
             soften_led_alpha(out);
             fade_pad_led(out, true, 1.0f);
         }
@@ -2798,8 +2833,7 @@ void make_touch_cover(const std::vector<uint8_t>& front, const std::vector<uint8
     }
     out.w = w;
     out.h = h;
-    out.tex = art_texture(tex, w, h);
-    out.tried = true;
+    store_pad_tex(out, tex, w, h);
 }
 
 void touch_box_from_layer(const std::vector<uint8_t>& rgba, int w, int h, float* box)
@@ -2990,7 +3024,7 @@ void ensure_pad_masks(int family)
         const Mark right_bumper = ctrl_mark(family, 11);
         make_front_bumper_mask(rgba, fw, fh, left_bumper.u, left_bumper.v, g_front_mask[family][10]);
         make_front_bumper_mask(rgba, fw, fh, right_bumper.u, right_bumper.v, g_front_mask[family][11]);
-        const bool bumper_ok = g_front_mask[family][10].tex && g_front_mask[family][11].tex;
+        const bool bumper_ok = pad_pixels(g_front_mask[family][10]) && pad_pixels(g_front_mask[family][11]);
         size_t touch_n = 0;
         std::vector<uint8_t> touch_rgba;
         int twid = 0, thgt = 0;
@@ -3009,7 +3043,7 @@ void ensure_pad_masks(int family)
         const bool led_front_ok = led_png && led_n && load_layer(led_png, led_n, fw, fh, &led_rgba, &lw, &lh);
         if (led_front_ok)
             texture_from_led_layer(led_rgba, lw, lh, g_led_front[family], true, family);
-        if ((family == 3 || family == 4) && !g_led_front[family].tex)
+        if ((family == 3 || family == 4) && !pad_pixels(g_led_front[family]))
             led_fallback_front(rgba, fw, fh, family, g_led_front[family]);
         g_pad_log_bumper[family] = bumper_ok;
         g_pad_log_led_front[family] = led_front_ok;
@@ -3024,10 +3058,7 @@ void ensure_pad_masks(int family)
          * pixels before the texture and the shoulder masks are built. Seeds
          * stay on the rendered left/right sides, so L* still lights the left. */
         flip_rgba_h(trgba, tw, th);
-        g_pad_top[family].w = tw;
-        g_pad_top[family].h = th;
-        g_pad_top[family].tex = art_texture(trgba, tw, th);
-        g_pad_top[family].tried = true;
+        store_pad_tex(g_pad_top[family], trgba, tw, th);
         content_uv(trgba, tw, th, g_top_uv[family]);
         for (int i = 0; i < 4; i++) {
             const float seeds[6] = {
@@ -3046,7 +3077,7 @@ void ensure_pad_masks(int family)
             flip_rgba_h(led_rgba, lw, lh);
             texture_from_led_layer(led_rgba, lw, lh, g_led_top[family], false, family);
         }
-        if ((family == 3 || family == 4) && !g_led_top[family].tex)
+        if ((family == 3 || family == 4) && !pad_pixels(g_led_top[family]))
             led_fallback_top(trgba, tw, th, family, g_led_top[family]);
         g_pad_log_led_top[family] = led_top_ok;
     }
@@ -3056,15 +3087,74 @@ void ensure_pad_masks(int family)
     int fw2 = 0, fh2 = 0;
     if (face && fn) ffile.assign(face, face + fn);
     if (!ffile.empty() && dod3setup::png_rgba(ffile, &frgba, &fw2, &fh2) && fw2 > 0) {
-        g_pad_face[family].w = fw2;
-        g_pad_face[family].h = fh2;
-        g_pad_face[family].tex = art_texture(frgba, fw2, fh2);
-        g_pad_face[family].tried = true;
+        store_pad_tex(g_pad_face[family], frgba, fw2, fh2);
     }
     std::fprintf(stderr,
-                 "[overlay] pad masks family %d front %dx%d top %dx%d bumper %d led_front %d led_top %d tex front %p top %p\n",
+                 "[overlay] pad masks family %d front %dx%d top %dx%d bumper %d led_front %d led_top %d\n",
                  family, fw, fh, tw, th, g_pad_log_bumper[family] ? 1 : 0, g_pad_log_led_front[family] ? 1 : 0,
-                 g_pad_log_led_top[family] ? 1 : 0, (void*)g_led_front[family].tex, (void*)g_led_top[family].tex);
+                 g_pad_log_led_top[family] ? 1 : 0);
+}
+
+void upload_pad_tex(PadTex& t)
+{
+    if (t.tex || t.cpu.empty() || t.w <= 0 || t.h <= 0) return;
+    t.tex = art_texture(t.cpu, t.w, t.h);
+    t.cpu.clear();
+    t.cpu.shrink_to_fit();
+}
+
+void upload_pad_family(int family)
+{
+    if (family < 1 || family > 5 || g_pad_uploaded[family]) return;
+    const auto t0 = std::chrono::steady_clock::now();
+    upload_pad_tex(g_pad_tex[family]);
+    upload_pad_tex(g_pad_top[family]);
+    upload_pad_tex(g_pad_face[family]);
+    for (int id = 0; id < 16; id++) upload_pad_tex(g_front_mask[family][id]);
+    for (int id = 0; id < 4; id++) upload_pad_tex(g_top_mask[family][id]);
+    upload_pad_tex(g_touch_mask[family]);
+    upload_pad_tex(g_led_front[family]);
+    upload_pad_tex(g_led_top[family]);
+    upload_pad_tex(g_touch_cover[family]);
+    g_pad_uploaded[family] = true;
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::fprintf(stderr, "[overlay] pad masks family %d upload %.1f ms\n", family, ms);
+}
+
+void start_pad_mask_worker()
+{
+    int expected = 0;
+    if (!g_pad_cpu_state.compare_exchange_strong(expected, 1)) return;
+    g_pad_worker = std::thread([] {
+        const auto t0 = std::chrono::steady_clock::now();
+        g_pad_cpu_build = true;
+        for (int family = 1; family <= 5; family++) {
+            const auto f0 = std::chrono::steady_clock::now();
+            decode_pad_front(family);
+            ensure_pad_masks(family);
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - f0).count();
+            std::fprintf(stderr, "[overlay] pad masks family %d cpu %.1f ms\n", family, ms);
+        }
+        g_pad_cpu_build = false;
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::fprintf(stderr, "[overlay] pad mask worker cpu done %.1f ms\n", ms);
+        g_pad_cpu_state.store(2, std::memory_order_release);
+    });
+    g_pad_worker.detach();
+    std::fprintf(stderr, "[overlay] pad mask worker started\n");
+}
+
+void pump_pad_mask_uploads(int prefer)
+{
+    start_pad_mask_worker();
+    if (g_pad_cpu_state.load(std::memory_order_acquire) != 2) return;
+    if (prefer >= 1 && prefer <= 5) upload_pad_family(prefer);
+    for (int family = 1; family <= 5; family++) {
+        if (!g_pad_uploaded[family]) {
+            upload_pad_family(family);
+            break;
+        }
+    }
 }
 
 void draw_mask_uv(ImDrawList* dl, const PadTex& mask, ImVec2 a, ImVec2 b, ImVec2 uv0, ImVec2 uv1, float amount)
@@ -3944,7 +4034,7 @@ void draw_controller(const Fonts& fonts, float s)
     ImGui::Dummy(ImVec2(avail, dia_h));
     const ImVec2 after_dia = ImGui::GetCursorScreenPos();
 
-    ensure_pad_masks(g_family);
+    pump_pad_mask_uploads(g_family);
     int tw = 0, th = 0;
     ImTextureData* tex = pad_texture(g_family, &tw, &th);
     const float* fuv = g_front_uv[g_family];
@@ -4394,6 +4484,7 @@ float dod3_home_overlay_list_scroll()
 
 void dod3_home_overlay_poll()
 {
+    start_pad_mask_worker();
     lightbar_tick();
     const bool guide = guide_held();
     const bool south = south_held();
@@ -4444,6 +4535,7 @@ bool dod3_home_overlay_open() { return g_open.load(std::memory_order_relaxed); }
 
 void dod3_home_overlay_begin_frame(const rsx_overlay_frame* f, ImGuiIO& io)
 {
+    pump_pad_mask_uploads(g_family);
     g_draw_cursor = false;
     if (!g_open.load()) {
         if (g_prev_interactive) dod3_home_overlay_idle(io);
