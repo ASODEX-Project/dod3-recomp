@@ -2637,6 +2637,38 @@ void fill_top_led_band(const std::vector<uint8_t>& rgba, int w, int h, std::vect
             fill[i] = 1;
         }
     }
+    /* The dilated wall closes gaps, but it also grows the fill past the stroke.
+     * Drop anything the original outline leaves outside. */
+    std::vector<uint8_t> raw((size_t)w * h, 0);
+    for (int i = 0; i < w * h; i++)
+        if (layer_lit(rgba, i)) raw[(size_t)i] = 1;
+    std::vector<uint8_t> outside((size_t)w * h, 0);
+    stack.clear();
+    auto push_out = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= w || y >= h) return;
+        const size_t i = (size_t)y * w + x;
+        if (outside[i] || raw[i]) return;
+        outside[i] = 1;
+        stack.push_back((int)i);
+    };
+    for (int x = 0; x < w; x++) {
+        push_out(x, 0);
+        push_out(x, h - 1);
+    }
+    for (int y = 0; y < h; y++) {
+        push_out(0, y);
+        push_out(w - 1, y);
+    }
+    while (!stack.empty()) {
+        const int i = stack.back();
+        stack.pop_back();
+        push_out(i % w + 1, i / w);
+        push_out(i % w - 1, i / w);
+        push_out(i % w, i / w + 1);
+        push_out(i % w, i / w - 1);
+    }
+    for (int i = 0; i < w * h; i++)
+        if (outside[(size_t)i]) fill[(size_t)i] = 0;
 }
 
 void fade_led_alpha(std::vector<uint8_t>& tex, int w, int h, bool from_top, float portion)
@@ -2672,64 +2704,88 @@ void fade_top_led_caps(PadTex& tex)
 {
     if (!tex.tex || !tex.tex->Pixels) return;
     const int w = tex.tex->Width, h = tex.tex->Height;
-    int left_x0 = w, left_x1 = -1, left_y0 = h, left_y1 = -1;
-    int right_x0 = w, right_x1 = -1, right_y0 = h, right_y1 = -1;
-    const int mid = w / 2;
-    for (int y = 0; y < h; y++) {
-        for (int x = 0; x < w; x++) {
-            if (tex.tex->Pixels[((size_t)y * w + x) * 4 + 3] < 8) continue;
-            if (x < mid) {
-                if (x < left_x0) left_x0 = x;
-                if (x > left_x1) left_x1 = x;
-                if (y < left_y0) left_y0 = y;
-                if (y > left_y1) left_y1 = y;
-            } else {
-                if (x < right_x0) right_x0 = x;
-                if (x > right_x1) right_x1 = x;
-                if (y < right_y0) right_y0 = y;
-                if (y > right_y1) right_y1 = y;
-            }
-        }
-    }
     auto ease = [](float k) {
         if (k < 0.0f) k = 0.0f;
         if (k > 1.0f) k = 1.0f;
         k = 0.5f - 0.5f * std::cos(3.14159265f * k);
         return k * k * (3.0f - 2.0f * k);
     };
-    auto fade_side = [&](int x0, int x1, int y0, int y1, bool left_side) {
-        if (x1 < x0 || y1 <= y0) return;
-        const int xspan = std::max(1, x1 - x0);
-        const int inner = std::max(36, xspan * 3 / 5);
-        for (int x = x0; x <= x1; x++) {
-            int top = -1, bot = -1;
-            for (int y = y0; y <= y1; y++) {
-                /* Ignore the faint halo above the bar. Those pixels used to
-                 * become the column top, so the fade ended before the visible
-                 * edge and left a hard cutoff. */
-                if (tex.tex->Pixels[((size_t)y * w + x) * 4 + 3] < 48) continue;
-                if (top < 0) top = y;
-                bot = y;
+    const int mid = w / 2;
+    auto fade_side = [&](bool left_side) {
+        int x0 = w, x1 = -1, y0 = h, y1 = -1;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                if (tex.tex->Pixels[((size_t)y * w + x) * 4 + 3] < 12) continue;
+                if (left_side ? x >= mid : x < mid) continue;
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                if (y > y1) y1 = y;
             }
-            if (top < 0 || bot <= top) continue;
-            /* Each column fades from its own upper edge, so a flat arm top
-             * cannot stay fully lit while the curved tip fades. The visible
-             * band is thin, so the ease covers the whole column and reaches 0. */
-            const int span = bot - top;
-            const int fade = std::max(span, 8);
-            float ik = 1.0f;
-            if (left_side && x > x1 - inner) ik = ease((float)(x1 - x) / (float)inner);
-            if (!left_side && x < x0 + inner) ik = ease((float)(x - x0) / (float)inner);
-            for (int y = top; y <= bot; y++) {
-                float vk = 1.0f;
-                if (y < top + fade) vk = ease((float)(y - top) / (float)fade);
-                uint8_t& a = tex.tex->Pixels[((size_t)y * w + x) * 4 + 3];
-                a = (uint8_t)(a * vk * ik + 0.5f);
+        }
+        if (x1 < x0 || y1 < y0) return;
+        /* The inward ends of the upper and lower arms are the tips. Fade along
+         * the channel from those tips so the arm stays lit in the middle and
+         * reaches 0 without a cutoff line. */
+        const int ymid = (y0 + y1) / 2;
+        std::vector<int> dist((size_t)w * h, 1 << 20);
+        std::vector<int> queue;
+        auto tip = [&](int x, int y) {
+            if (x < 0 || y < 0 || x >= w || y >= h) return;
+            if (left_side ? x >= mid : x < mid) return;
+            const int i = y * w + x;
+            if (tex.tex->Pixels[(size_t)i * 4 + 3] < 12 || dist[(size_t)i] == 0) return;
+            dist[(size_t)i] = 0;
+            queue.push_back(i);
+        };
+        int upper_x = left_side ? -1 : w, lower_x = left_side ? -1 : w;
+        int upper_y = y0, lower_y = y1;
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                if (tex.tex->Pixels[((size_t)y * w + x) * 4 + 3] < 12) continue;
+                if (y <= ymid) {
+                    if (left_side ? x > upper_x : x < upper_x) {
+                        upper_x = x;
+                        upper_y = y;
+                    }
+                } else if (left_side ? x > lower_x : x < lower_x) {
+                    lower_x = x;
+                    lower_y = y;
+                }
+            }
+        }
+        for (int dy = -2; dy <= 2; dy++)
+            for (int dx = -2; dx <= 2; dx++) {
+                tip(upper_x + dx, upper_y + dy);
+                tip(lower_x + dx, lower_y + dy);
+            }
+        for (size_t s = 0; s < queue.size(); s++) {
+            const int i = queue[s];
+            const int x = i % w, y = i / w;
+            const int nb[4] = { i - 1, i + 1, i - w, i + w };
+            const bool ok[4] = { x > 0, x < w - 1, y > 0, y < h - 1 };
+            for (int k = 0; k < 4; k++) {
+                if (!ok[k] || dist[(size_t)nb[k]] <= dist[(size_t)i] + 1) continue;
+                if (tex.tex->Pixels[(size_t)nb[k] * 4 + 3] < 12) continue;
+                if (left_side ? (nb[k] % w) >= mid : (nb[k] % w) < mid) continue;
+                dist[(size_t)nb[k]] = dist[(size_t)i] + 1;
+                queue.push_back(nb[k]);
+            }
+        }
+        const int fade = std::max(42, (x1 - x0) / 2);
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                const int i = y * w + x;
+                uint8_t& a = tex.tex->Pixels[(size_t)i * 4 + 3];
+                if (a < 12) continue;
+                const int d = dist[(size_t)i];
+                if (d >= fade) continue;
+                a = (uint8_t)(a * ease((float)d / (float)fade) + 0.5f);
             }
         }
     };
-    fade_side(left_x0, left_x1, left_y0, left_y1, true);
-    fade_side(right_x0, right_x1, right_y0, right_y1, false);
+    fade_side(true);
+    fade_side(false);
     if (tex.tex->Status == ImTextureStatus_OK) tex.tex->SetStatus(ImTextureStatus_WantUpdates);
 }
 
@@ -2738,8 +2794,7 @@ void clip_led_to_fill(PadTex& tex, const std::vector<uint8_t>& fill, int src_w, 
 {
     if (!tex.tex || !tex.tex->Pixels || fill.empty()) return;
     std::vector<uint8_t> channel = fill;
-    /* One pixel covers the stroke. Anything farther is outside the channel. */
-    dilate_mask(channel, src_w, src_h, 1);
+    /* Keep the glow on the channel fill. A dilate let the halo sit outside the stroke. */
     if (layer && (int)layer->size() >= src_w * src_h * 4) {
         std::vector<uint8_t> exterior((size_t)src_w * src_h, 0);
         std::vector<uint8_t> wall((size_t)src_w * src_h, 0);
@@ -2775,10 +2830,25 @@ void clip_led_to_fill(PadTex& tex, const std::vector<uint8_t>& fill, int src_w, 
     const int w = tex.tex->Width, h = tex.tex->Height;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
-            const int sx = std::min(src_w - 1, x * src_w / std::max(1, w));
-            const int sy = std::min(src_h - 1, y * src_h / std::max(1, h));
-            if (channel[(size_t)sy * src_w + sx]) continue;
-            tex.tex->Pixels[((size_t)y * w + x) * 4 + 3] = 0;
+            int inside = 0, total = 0;
+            if (src_w == w * 2 && src_h == h * 2) {
+                for (int dy = 0; dy < 2; dy++) {
+                    for (int dx = 0; dx < 2; dx++) {
+                        const int sx = std::min(src_w - 1, x * 2 + dx);
+                        const int sy = std::min(src_h - 1, y * 2 + dy);
+                        inside += channel[(size_t)sy * src_w + sx] ? 1 : 0;
+                        total++;
+                    }
+                }
+            } else {
+                const int sx = std::min(src_w - 1, x * src_w / std::max(1, w));
+                const int sy = std::min(src_h - 1, y * src_h / std::max(1, h));
+                inside = channel[(size_t)sy * src_w + sx] ? 1 : 0;
+                total = 1;
+            }
+            uint8_t& a = tex.tex->Pixels[((size_t)y * w + x) * 4 + 3];
+            if (inside == 0) a = 0;
+            else if (inside < total) a = (uint8_t)((int)a * inside / total);
         }
     }
     if (tex.tex->Status == ImTextureStatus_OK) tex.tex->SetStatus(ImTextureStatus_WantUpdates);
@@ -2844,6 +2914,7 @@ void texture_from_led_layer(const std::vector<uint8_t>& rgba, int w, int h, PadT
             /* Clip first so the later fade is not cut into a hard edge. */
             clip_led_to_fill(out, fill, w, h, &rgba);
             fade_top_led_caps(out);
+            clip_led_to_fill(out, fill, w, h, &rgba);
         }
     }
 }
@@ -2972,11 +3043,15 @@ void make_touch_cover(const std::vector<uint8_t>& front, const std::vector<uint8
     }
     if (layer) {
         for (int i = 0; i < w * h; i++) {
-            if (!layer_lit(*layer, i)) continue;
-            tex[(size_t)i * 4 + 0] = 236;
-            tex[(size_t)i * 4 + 1] = 236;
-            tex[(size_t)i * 4 + 2] = 240;
-            tex[(size_t)i * 4 + 3] = 255;
+            const uint8_t a = (*layer)[(size_t)i * 4 + 3];
+            if (a < 8) continue;
+            /* Keep the layer alpha so the touchpad stroke stays anti-aliased. */
+            const int ia = a;
+            uint8_t* d = &tex[(size_t)i * 4];
+            d[0] = (uint8_t)((236 * ia + d[0] * (255 - ia)) / 255);
+            d[1] = (uint8_t)((236 * ia + d[1] * (255 - ia)) / 255);
+            d[2] = (uint8_t)((240 * ia + d[2] * (255 - ia)) / 255);
+            d[3] = 255;
         }
     }
     out.w = w;
