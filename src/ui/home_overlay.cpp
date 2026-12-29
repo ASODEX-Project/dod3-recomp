@@ -561,13 +561,29 @@ void leave_edit(bool keep)
 
 void request_tab(int tab)
 {
+    if (tab < 0 || tab >= kTabs) return;
     if (g_edit) leave_edit(false);
-    g_tab = (tab + kTabs) % kTabs;
+    g_tab = tab;
     g_tab_req = g_tab;
     g_nav = kNavTabs;
     g_focus_tab = -1;
     g_circle_tap_us = 0;
     g_apply_ask = false;
+}
+
+const int kTabOrder[kTabs] = { kCheats, kAchievements, kStatus, kController, kActions };
+
+int tab_order_index(int tab)
+{
+    for (int i = 0; i < kTabs; i++)
+        if (kTabOrder[i] == tab) return i;
+    return 0;
+}
+
+void step_tab(int dir)
+{
+    const int next = (tab_order_index(g_tab) + dir + kTabs) % kTabs;
+    request_tab(kTabOrder[next]);
 }
 
 void enter_category()
@@ -4651,8 +4667,8 @@ void dod3_home_overlay_begin_frame(const rsx_overlay_frame* f, ImGuiIO& io)
         }
     } else if (g_capture < 0) {
         if (g_nav == kNavTabs) {
-            if (pressed & kR1) request_tab(g_tab + 1);
-            else if (pressed & kL1) request_tab(g_tab - 1);
+            if (pressed & kR1) step_tab(1);
+            else if (pressed & kL1) step_tab(-1);
             /* Status stays on the tab bar. Cross and D-pad Down do not enter it. */
             if (confirm) enter_category();
             if (g_tab == kStatus && (pressed & kDown)) {
@@ -4687,8 +4703,8 @@ void dod3_home_overlay_begin_frame(const rsx_overlay_frame* f, ImGuiIO& io)
     }
     const bool q = key_named("Q") || key_named("LBracket");
     const bool e = key_named("E") || key_named("RBracket");
-    if (g_capture < 0 && g_nav == kNavTabs && q && !g_q_prev) request_tab(g_tab - 1);
-    if (g_capture < 0 && g_nav == kNavTabs && e && !g_e_prev) request_tab(g_tab + 1);
+    if (g_capture < 0 && g_nav == kNavTabs && q && !g_q_prev) step_tab(-1);
+    if (g_capture < 0 && g_nav == kNavTabs && e && !g_e_prev) step_tab(1);
     g_q_prev = q;
     g_e_prev = e;
     g_left_prev = left;
@@ -4801,52 +4817,59 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
 #else
     localtime_r(&clock_t, &tmv);
 #endif
-    char clock[16], bat[64];
+    char clock[16];
     snprintf(clock, sizeof clock, "%02d:%02d:%02d", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
-    battery_text(bat, sizeof bat);
-    const int kind = connected_family();
 
+    const char* title = trc("overlay", "Home");
+    const float title_y = ImGui::GetCursorPosY();
     ImGui::PushFont(fonts.display, px(28));
-    ImGui::TextUnformatted(trc("overlay", "Home"));
+    const float title_w = ImGui::CalcTextSize(title).x;
+    ImGui::SetCursorPosX((ImGui::GetWindowWidth() - title_w) * 0.5f);
+    ImGui::TextUnformatted(title);
     ImGui::PopFont();
-    ImGui::SameLine();
-    ImGui::PushFont(fonts.semibold, px(18));
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + px(8));
-    ImGui::TextColored(ImVec4(0.95f, 0.93f, 0.90f, 1), "  %s", clock);
-    ImGui::PopFont();
-    ImGui::SameLine();
     ImGui::PushFont(fonts.regular, px(14));
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + px(4));
-    ImGui::TextColored(ImVec4(0.72f, 0.70f, 0.74f, 1), "   %s  %s", family_name(kind), bat);
     const char* close_hint = overlay_close_hint();
-    ImGui::SameLine(ImGui::GetWindowWidth() - px(36) - ImGui::CalcTextSize(close_hint).x);
+    const float hint_w = ImGui::CalcTextSize(close_hint).x;
+    ImGui::SetCursorPos(ImVec2(ImGui::GetWindowWidth() - px(36) - hint_w, title_y + px(6)));
     ImGui::TextColored(ImVec4(0.62f, 0.60f, 0.66f, 1), "%s", close_hint);
+    ImGui::PopFont();
+
+    ImGui::PushFont(fonts.semibold, px(18));
+    const float clock_w = ImGui::CalcTextSize(clock).x;
+    ImGui::SetCursorPosX((ImGui::GetWindowWidth() - clock_w) * 0.5f);
+    ImGui::TextColored(ImVec4(0.95f, 0.93f, 0.90f, 1), "%s", clock);
     ImGui::PopFont();
 
     ImGui::PushFont(fonts.semibold, px(15));
     const char* tabs[kTabs] = { tr("Status"), tr("Achievements"), tr("Cheats"), tr("Controller"), tr("Quick Actions") };
     const float footer = px(28);
-    const ImVec2 tab_min = ImGui::GetCursorScreenPos();
     const float pill_w = px(34);
     const float pill_h = px(22);
-    float tabs_x = tab_min.x;
-    if (g_nav == kNavTabs) {
+    const float badge_gap = px(8);
+    float tabs_w = 0.0f;
+    for (int n = 0; n < kTabs; n++)
+        tabs_w += ImGui::CalcTextSize(tabs[kTabOrder[n]]).x + ImGui::GetStyle().FramePadding.x * 2.0f + px(4);
+    const bool show_badges = g_nav == kNavTabs;
+    const float row_w = tabs_w + (show_badges ? (pill_w + badge_gap) * 2.0f : 0.0f);
+    const float row_x = ImGui::GetWindowPos().x + (ImGui::GetWindowWidth() - row_w) * 0.5f;
+    const ImVec2 tab_min(row_x, ImGui::GetCursorScreenPos().y);
+    float tabs_x = row_x;
+    if (show_badges) {
         ImDrawList* tdl = ImGui::GetWindowDrawList();
-        const ImVec2 p0(tab_min.x, tab_min.y + px(4));
+        const ImVec2 p0(row_x, tab_min.y + px(4));
         tdl->AddRectFilled(p0, p0 + ImVec2(pill_w, pill_h), IM_COL32(255, 255, 255, 22), pill_h * 0.5f);
         tdl->AddRect(p0, p0 + ImVec2(pill_w, pill_h), IM_COL32(220, 220, 226, 180), pill_h * 0.5f, 0, 1.2f);
         const char* left_badge = shoulder_left(shown_family());
         const ImVec2 ts = ImGui::CalcTextSize(left_badge);
         tdl->AddText(p0 + ImVec2((pill_w - ts.x) * 0.5f, (pill_h - ts.y) * 0.5f), IM_COL32(236, 236, 240, 255), left_badge);
-        tabs_x += pill_w + px(8);
-        ImGui::SetCursorScreenPos(ImVec2(tabs_x, tab_min.y));
+        tabs_x += pill_w + badge_gap;
     }
-    float tabs_end = tabs_x;
-    for (int i = 0; i < kTabs; i++)
-        tabs_end += ImGui::CalcTextSize(tabs[i]).x + ImGui::GetStyle().FramePadding.x * 2.0f + px(4);
+    ImGui::SetCursorScreenPos(ImVec2(tabs_x, tab_min.y));
+    float tabs_end = tabs_x + tabs_w;
     if (ImGui::BeginTabBar("##hometabs")) {
-        for (int i = 0; i < kTabs; i++) {
-            ImGuiTabItemFlags fl = (g_tab_req == i) ? ImGuiTabItemFlags_SetSelected : 0;
+        for (int n = 0; n < kTabs; n++) {
+            const int i = kTabOrder[n];
+            ImGuiTabItemFlags fl = (g_tab_req == i || (g_tab_req < 0 && g_tab == i)) ? ImGuiTabItemFlags_SetSelected : 0;
             ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
             const bool tab_open = ImGui::BeginTabItem(tabs[i], nullptr, fl);
             ImGui::PopItemFlag();
@@ -4934,7 +4957,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     }
     if (g_nav == kNavTabs) {
         ImDrawList* tdl = ImGui::GetWindowDrawList();
-        const ImVec2 p0(tabs_end + px(8), tab_min.y + px(4));
+        const ImVec2 p0(tabs_end + badge_gap, tab_min.y + px(4));
         tdl->AddRectFilled(p0, p0 + ImVec2(pill_w, pill_h), IM_COL32(255, 255, 255, 22), pill_h * 0.5f);
         tdl->AddRect(p0, p0 + ImVec2(pill_w, pill_h), IM_COL32(220, 220, 226, 180), pill_h * 0.5f, 0, 1.2f);
         const char* right_badge = shoulder_right(shown_family());
