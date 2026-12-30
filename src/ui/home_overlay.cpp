@@ -5117,9 +5117,6 @@ void draw_controller(const Fonts& fonts, float s)
     for (int id = 10; id <= 11; id++)
         draw_mask_uv(dl, g_front_mask[g_family][id], img_min, img_min + img_size, front_uv0, front_uv1,
                      hot[id] ? 1.0f : 0.0f);
-    if (g_pad_body[g_family].tex)
-        dl->AddImage(g_pad_body[g_family].tex->GetTexRef(), img_min, img_min + img_size, front_uv0, front_uv1,
-                     IM_COL32(255, 255, 255, 255));
     if (tex)
         dl->AddImage(tex->GetTexRef(), img_min, img_min + img_size, front_uv0, front_uv1, IM_COL32(236, 236, 240, 255));
     if (g_pad_face[g_family].tex)
