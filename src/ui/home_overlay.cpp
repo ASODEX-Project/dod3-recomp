@@ -1362,6 +1362,7 @@ struct PadTex {
 PadTex g_pad_tex[6];
 std::atomic<bool> g_pad_cpu_build{false};
 std::atomic<int> g_pad_cpu_state{0}; /* 0 idle, 1 building, 2 ready */
+std::atomic<int> g_pad_families_done{0};
 bool g_pad_uploaded[6] = {};
 std::chrono::steady_clock::time_point g_assets_t0{};
 bool g_assets_done_logged = false;
@@ -3641,11 +3642,13 @@ void start_pad_assets()
      * buffers, and never touches ImGui or the graphics device. */
     g_pad_worker = std::thread([] {
         g_pad_cpu_build.store(true, std::memory_order_relaxed);
+        g_pad_families_done.store(0, std::memory_order_relaxed);
         for (int family = 1; family <= 5; family++) {
             if (g_pad_stop.load(std::memory_order_relaxed)) break;
             if (family < 1 || family > 5) continue;
             decode_pad_front(family);
             ensure_pad_masks(family);
+            g_pad_families_done.store(family, std::memory_order_relaxed);
         }
         g_pad_cpu_build.store(false, std::memory_order_relaxed);
         g_pad_cpu_state.store(2, std::memory_order_release);
@@ -3676,7 +3679,12 @@ void pump_pad_mask_uploads(int prefer)
 
 void draw_assets_loading(float s)
 {
-    const char* label = tr("Loading...");
+    char label[64];
+    const int done = g_pad_families_done.load(std::memory_order_relaxed);
+    if (done > 0 && done < 5)
+        std::snprintf(label, sizeof label, "%s %d/5", tr("Caching..."), done);
+    else
+        std::snprintf(label, sizeof label, "%s", tr("Caching..."));
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     const ImVec2 ts = ImGui::CalcTextSize(label);
     const ImVec2 pos = ImGui::GetCursorPos();
@@ -5357,6 +5365,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
      * real tabs. Selection lives in g_tab, keyed by tab id. SetSelected is
      * sent only for an explicit request, and only until that tab opens. */
     bool tab_req_opened = false;
+    bool tab_shown = false;
     if (ImGui::BeginTabBar("##hometabs")) {
         for (int n = 0; n < kTabs; n++) {
             const int i = kTabOrder[n];
@@ -5364,32 +5373,28 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
             ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
             const bool tab_open = ImGui::BeginTabItem(tabs[i], nullptr, fl);
             ImGui::PopItemFlag();
+            /* A click chooses the tab by id. ImGui's own fallback is the first
+             * submitted tab, which is Cheats, so that fallback must not become
+             * our selection. */
+            if (ImGui::IsItemClicked() && g_nav == kNavTabs && g_tab != i) request_tab(i);
             if (i == g_tab) {
                 const ImVec2 a = ImGui::GetItemRectMin();
                 const ImVec2 b = ImGui::GetItemRectMax();
                 ImGui::GetWindowDrawList()->AddRect(a, b, IM_COL32(220, 48, 58, 255), px(11), 0, px(1.6f));
             }
             if (tab_open) {
-                if (g_tab_req >= 0 && i != g_tab_req) {
+                if (i != g_tab) {
                     ImGui::EndTabItem();
                     continue;
                 }
-                if (g_tab != i) {
-                    if (g_edit) leave_edit(false);
-                    g_nav = kNavTabs;
-                    g_focus_tab = -1;
-                    g_circle_tap_us = 0;
-                    g_exit_ask = false;
-                    g_apply_ask = false;
-                }
-                g_tab = i;
                 if (g_tab_req == i) tab_req_opened = true;
+                tab_shown = true;
                 ImGui::PushFont(fonts.regular, px(15));
                 ImGuiWindowFlags body_flags = 0;
                 if (i == kController) body_flags |= ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
                 if (i == kStatus) body_flags |= ImGuiWindowFlags_NoNav;
                 ImGui::BeginChild("##tabbody", ImVec2(0, -footer), ImGuiChildFlags_None, body_flags);
-                if (!pad_assets_ready()) {
+                if (i == kController && !pad_assets_ready()) {
                     draw_assets_loading(s);
                 } else if (i == kStatus) {
                     if (g_focus_tab == kStatus) g_focus_tab = -1;
@@ -5468,6 +5473,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
         tdl->AddText(p0 + ImVec2((pill_w - ts.x) * 0.5f, (pill_h - ts.y) * 0.5f), IM_COL32(236, 236, 240, 255), right_badge);
     }
     if (tab_req_opened) g_tab_req = -1;
+    else if (!tab_shown) g_tab_req = g_tab;
     ImGui::PopFont();
     ImGui::End();
     if (g_exit_ask || g_apply_ask) {
