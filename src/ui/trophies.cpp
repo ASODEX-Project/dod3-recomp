@@ -216,8 +216,8 @@ void trophy_row(Kit& k, TrophiesState& s, int id)
     if (focused) ImGui::SetScrollHereY(0.35f);
     ImGui::PopID();
     dl->AddRectFilled(p, p + ImVec2(w, h), focused ? IM_COL32(196, 30, 45, 48) : IM_COL32(255, 255, 255, hot ? 16 : got ? 8 : 3),
-                      k.px(12));
-    if (focused) dl->AddRect(p, p + ImVec2(w, h), IM_COL32(222, 48, 62, 255), k.px(12), 0, k.px(2.2f));
+                      k.px(18));
+    if (focused) dl->AddRect(p, p + ImVec2(w, h), IM_COL32(222, 48, 62, 255), k.px(18), 0, k.px(2.2f));
 
     /* the icon, dimmed until earned; a hidden one's is a question mark */
     const float is = k.px(48);
