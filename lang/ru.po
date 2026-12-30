@@ -2475,8 +2475,8 @@ msgid "Apply changes?"
 msgstr "Применить изменения?"
 
 #: src/ui/home_overlay.cpp
-msgid "Exit Gamepad category?"
-msgstr "Выйти из категории Геймпад?"
+msgid "Exit Gamepad editing?"
+msgstr "Выйти из редактирования геймпада?"
 
 #: src/ui/home_overlay.cpp src/ui/overlay.cpp
 msgid "Yes"

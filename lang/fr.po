@@ -2461,7 +2461,7 @@ msgid "Apply changes?"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "Exit Gamepad category?"
+msgid "Exit Gamepad editing?"
 msgstr ""
 
 #: src/ui/home_overlay.cpp src/ui/overlay.cpp
