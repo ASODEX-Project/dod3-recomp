@@ -1215,8 +1215,8 @@ void draw_status(const Fonts& fonts, float s, int api)
     poll_hardware();
     const char* na = tr("n/a");
     char perf[512];
-    int n = std::snprintf(perf, sizeof perf, "%s  %.0f\n%s  %.1f ms\n%s  %.1f ms\n",
-                          tr("FPS"), fps, tr("Frame time"), ms, tr("Worst frame"), worst);
+    int n = std::snprintf(perf, sizeof perf, "%s  %.0f\n%s  %.1f %s\n%s  %.1f %s\n",
+                          tr("FPS"), fps, tr("Frame time"), ms, tr("ms"), tr("Worst frame"), worst, tr("ms"));
     if (g_hw.ram_ok && g_hw.ram_pct_ok)
         n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %d%%\n", tr("RAM"), g_hw.ram_pct);
     else
@@ -1226,13 +1226,13 @@ void draw_status(const Fonts& fonts, float s, int api)
     else
         n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %s\n", tr("Disk"), na);
     if (g_hw.gpu_pct_ok && g_hw.gpu_ok)
-        n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %d%%  %d C\n", tr("GPU"), g_hw.gpu_pct, g_hw.gpu_c);
+        n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %d%%  %d %s\n", tr("GPU"), g_hw.gpu_pct, g_hw.gpu_c, tr("C"));
     else if (g_hw.gpu_pct_ok)
         n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %d%%\n", tr("GPU"), g_hw.gpu_pct);
     else
         n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %s\n", tr("GPU"), na);
     if (g_hw.cpu_pct_ok && g_hw.cpu_ok)
-        std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %d%%  %d C", tr("CPU"), g_hw.cpu_pct, g_hw.cpu_c);
+        std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %d%%  %d %s", tr("CPU"), g_hw.cpu_pct, g_hw.cpu_c, tr("C"));
     else if (g_hw.cpu_pct_ok)
         std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %d%%", tr("CPU"), g_hw.cpu_pct);
     else
@@ -1246,7 +1246,7 @@ void draw_status(const Fonts& fonts, float s, int api)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     struct Graph { const char* label; const float* hist; float vmax; ImU32 col; float now; };
     const Graph graphs[6] = {
-        { "FPS", g_hist_fps, 90.0f, IM_COL32(120, 210, 140, 255), fps },
+        { tr("FPS"), g_hist_fps, 90.0f, IM_COL32(120, 210, 140, 255), fps },
         { tr("Frame time"), g_hist_ms, 33.0f, IM_COL32(120, 180, 230, 255), ms },
         { tr("CPU"), g_hist_cpu, 100.0f, IM_COL32(230, 180, 90, 255), g_hw.cpu_pct_ok ? (float)g_hw.cpu_pct : 0 },
         { tr("GPU"), g_hist_gpu, 100.0f, IM_COL32(220, 110, 120, 255), g_hw.gpu_pct_ok ? (float)g_hw.gpu_pct : 0 },
@@ -1259,7 +1259,10 @@ void draw_status(const Fonts& fonts, float s, int api)
         dl->AddRectFilled(a, b, IM_COL32(255, 255, 255, 10), px(6));
         draw_hist_line(dl, a + ImVec2(px(8), px(16)), b - ImVec2(px(8), px(6)), graphs[g].hist, graphs[g].vmax, graphs[g].col);
         char tag[64];
-        std::snprintf(tag, sizeof tag, "%s  %.0f", graphs[g].label, graphs[g].now);
+        if (g == 1)
+            std::snprintf(tag, sizeof tag, "%s  %.1f %s", graphs[g].label, graphs[g].now, tr("ms"));
+        else
+            std::snprintf(tag, sizeof tag, "%s  %.0f", graphs[g].label, graphs[g].now);
         dl->AddText(a + ImVec2(px(8), px(2)), IM_COL32(220, 220, 226, 255), tag);
     }
     ImGui::Dummy(ImVec2(avail_w, avail_h));
@@ -5777,7 +5780,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
      * sent only for an explicit request, and only until that tab opens. */
     bool tab_req_opened = false;
     bool tab_shown = false;
-    if (ImGui::BeginTabBar("##hometabs")) {
+    if (ImGui::BeginTabBar("##hometabs", ImGuiTabBarFlags_FittingPolicyScroll | ImGuiTabBarFlags_NoTabListScrollingButtons)) {
         for (int n = 0; n < kTabs; n++) {
             const int i = kTabOrder[n];
             ImGuiTabItemFlags fl = (g_tab_req == i) ? ImGuiTabItemFlags_SetSelected : 0;
@@ -5797,8 +5800,9 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                 if (i == g_tab)
                     tdl->AddRect(a, b, IM_COL32(220, 48, 58, 255), round, 0, px(1.8f));
                 const ImVec2 ts = ImGui::CalcTextSize(tabs[i]);
-                tdl->AddText(ImVec2(a.x + (b.x - a.x - ts.x) * 0.5f, a.y + (b.y - a.y - ts.y) * 0.5f),
-                             IM_COL32(236, 236, 240, 255), tabs[i]);
+                ImGui::GetForegroundDrawList()->AddText(
+                    ImVec2(a.x + (b.x - a.x - ts.x) * 0.5f, a.y + (b.y - a.y - ts.y) * 0.5f),
+                    IM_COL32(236, 236, 240, 255), tabs[i]);
             }
             if (tab_open) {
                 if (i != g_tab) {

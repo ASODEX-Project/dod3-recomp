@@ -2308,6 +2308,14 @@ msgid "CPU"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "ms"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "C"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on marks this session Casual."
 msgstr ""
 
