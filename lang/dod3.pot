@@ -2312,7 +2312,7 @@ msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on m
 msgstr ""
 
 #: src/ui/home_overlay.cpp
-msgid "Loading..."
+msgid "Caching..."
 msgstr ""
 
 #: src/ui/home_overlay.cpp

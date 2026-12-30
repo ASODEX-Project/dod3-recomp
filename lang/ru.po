@@ -2326,8 +2326,8 @@ msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on m
 msgstr "Применяются сразу и сохраняются в dod3.ini. Если включить любой чит, эта сессия считается Casual."
 
 #: src/ui/home_overlay.cpp
-msgid "Loading..."
-msgstr "Загрузка..."
+msgid "Caching..."
+msgstr "Кэширование..."
 
 #: src/ui/home_overlay.cpp
 msgid "Custom lightbar on"

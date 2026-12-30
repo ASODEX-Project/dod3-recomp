@@ -2312,7 +2312,7 @@ msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on m
 msgstr "Se aplican al momento y se guardan en dod3.ini. Activar cualquier truco marca esta sesión como Casual."
 
 #: src/ui/home_overlay.cpp
-msgid "Loading..."
+msgid "Caching..."
 msgstr ""
 
 #: src/ui/home_overlay.cpp
