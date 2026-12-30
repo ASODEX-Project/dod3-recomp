@@ -382,6 +382,10 @@ void set_open(bool on)
     g_edit = false;
     g_chord_prev = false;
     g_focus_tab = -1;
+    if (on) {
+        g_tab = kStatus;
+        g_tab_req = kStatus;
+    }
     fprintf(stderr, "[home] overlay %s\n", on ? "open" : "closed");
     if (on) start_pad_assets();
 }
@@ -5352,14 +5356,22 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     }
     ImGui::SetCursorScreenPos(ImVec2(tabs_x, tab_min.y));
     float tabs_end = tabs_x + tabs_w;
+    /* Keep this id stable while the body swaps from the loading label to the
+     * real tabs. Selection lives in g_tab, keyed by tab id. SetSelected is
+     * sent only for an explicit request, and only until that tab opens. */
+    bool tab_req_opened = false;
     if (ImGui::BeginTabBar("##hometabs")) {
         for (int n = 0; n < kTabs; n++) {
             const int i = kTabOrder[n];
-            ImGuiTabItemFlags fl = (g_tab_req == i || (g_tab_req < 0 && g_tab == i)) ? ImGuiTabItemFlags_SetSelected : 0;
+            ImGuiTabItemFlags fl = (g_tab_req == i) ? ImGuiTabItemFlags_SetSelected : 0;
             ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
             const bool tab_open = ImGui::BeginTabItem(tabs[i], nullptr, fl);
             ImGui::PopItemFlag();
             if (tab_open) {
+                if (g_tab_req >= 0 && i != g_tab_req) {
+                    ImGui::EndTabItem();
+                    continue;
+                }
                 if (g_tab != i) {
                     if (g_edit) leave_edit(false);
                     g_nav = kNavTabs;
@@ -5369,6 +5381,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                     g_apply_ask = false;
                 }
                 g_tab = i;
+                if (g_tab_req == i) tab_req_opened = true;
                 ImGui::PushFont(fonts.regular, px(15));
                 ImGuiWindowFlags body_flags = 0;
                 if (i == kController) body_flags |= ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
@@ -5452,7 +5465,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
         const ImVec2 ts = ImGui::CalcTextSize(right_badge);
         tdl->AddText(p0 + ImVec2((pill_w - ts.x) * 0.5f, (pill_h - ts.y) * 0.5f), IM_COL32(236, 236, 240, 255), right_badge);
     }
-    g_tab_req = -1;
+    if (tab_req_opened) g_tab_req = -1;
     ImGui::PopFont();
     ImGui::End();
     if (g_exit_ask || g_apply_ask) {
