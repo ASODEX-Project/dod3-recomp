@@ -2459,11 +2459,6 @@ msgid "Quit Game"
 msgstr "Выйти из игры"
 
 #: src/ui/home_overlay.cpp
-msgctxt "overlay"
-msgid "Home"
-msgstr "Главное меню"
-
-#: src/ui/home_overlay.cpp
 msgid "Status"
 msgstr "Состояние"
 

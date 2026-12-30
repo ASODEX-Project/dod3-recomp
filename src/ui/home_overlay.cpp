@@ -5310,24 +5310,17 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     char clock[16];
     snprintf(clock, sizeof clock, "%02d:%02d:%02d", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
 
-    const char* title = trc("overlay", "Home");
     const float title_y = ImGui::GetCursorPosY();
     ImGui::PushFont(fonts.display, px(28));
-    const float title_w = ImGui::CalcTextSize(title).x;
-    ImGui::SetCursorPosX((ImGui::GetWindowWidth() - title_w) * 0.5f);
-    ImGui::TextUnformatted(title);
+    const float clock_w = ImGui::CalcTextSize(clock).x;
+    ImGui::SetCursorPosX((ImGui::GetWindowWidth() - clock_w) * 0.5f);
+    ImGui::TextColored(ImVec4(0.95f, 0.93f, 0.90f, 1), "%s", clock);
     ImGui::PopFont();
     ImGui::PushFont(fonts.regular, px(14));
     const char* close_hint = overlay_close_hint();
     const float hint_w = ImGui::CalcTextSize(close_hint).x;
     ImGui::SetCursorPos(ImVec2(ImGui::GetWindowWidth() - px(36) - hint_w, title_y + px(6)));
     ImGui::TextColored(ImVec4(0.62f, 0.60f, 0.66f, 1), "%s", close_hint);
-    ImGui::PopFont();
-
-    ImGui::PushFont(fonts.semibold, px(18));
-    const float clock_w = ImGui::CalcTextSize(clock).x;
-    ImGui::SetCursorPosX((ImGui::GetWindowWidth() - clock_w) * 0.5f);
-    ImGui::TextColored(ImVec4(0.95f, 0.93f, 0.90f, 1), "%s", clock);
     ImGui::PopFont();
 
     ImGui::PushFont(fonts.semibold, px(15));
