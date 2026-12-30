@@ -5284,10 +5284,14 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(12), px(10)));
     ImGui::PushStyleVar(ImGuiStyleVar_TabRounding, px(11));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, px(10));
+    ImGui::PushStyleVar(ImGuiStyleVar_TabBarBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_TabBarOverlineSize, 0.0f);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.70f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
-    ImGui::PushStyleColor(ImGuiCol_Tab, ImVec4(1, 1, 1, 0.06f));
-    ImGui::PushStyleColor(ImGuiCol_TabSelected, ImVec4(0.77f, 0.12f, 0.18f, 0.92f));
+    ImGui::PushStyleColor(ImGuiCol_Tab, ImVec4(0.08f, 0.08f, 0.10f, 0.72f));
+    ImGui::PushStyleColor(ImGuiCol_TabSelected, ImVec4(0.04f, 0.04f, 0.05f, 0.55f));
+    ImGui::PushStyleColor(ImGuiCol_TabHovered, ImVec4(0.16f, 0.16f, 0.18f, 0.80f));
+    ImGui::PushStyleColor(ImGuiCol_TabSelectedOverline, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.77f, 0.12f, 0.18f, 0.45f));
     ImGui::PushStyleColor(ImGuiCol_CheckMark, ImVec4(0.92f, 0.26f, 0.31f, 1));
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1, 1, 1, 0.09f));
@@ -5360,6 +5364,11 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
             ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
             const bool tab_open = ImGui::BeginTabItem(tabs[i], nullptr, fl);
             ImGui::PopItemFlag();
+            if (i == g_tab) {
+                const ImVec2 a = ImGui::GetItemRectMin();
+                const ImVec2 b = ImGui::GetItemRectMax();
+                ImGui::GetWindowDrawList()->AddRect(a, b, IM_COL32(220, 48, 58, 255), px(11), 0, px(1.6f));
+            }
             if (tab_open) {
                 if (g_tab_req >= 0 && i != g_tab_req) {
                     ImGui::EndTabItem();
@@ -5517,8 +5526,8 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
         ImGui::PopStyleColor(3);
         ImGui::PopStyleVar(2);
     }
-    ImGui::PopStyleColor(10);
-    ImGui::PopStyleVar(7);
+    ImGui::PopStyleColor(12);
+    ImGui::PopStyleVar(9);
     ImGui::PopFont();
 }
 
