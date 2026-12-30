@@ -47,6 +47,8 @@ extern "C" int rsx_vulkan_engine_cursor(float* x, float* y, unsigned* buttons);
 
 #include <SDL3/SDL.h>
 
+#include <zlib.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -1363,6 +1365,7 @@ PadTex g_pad_tex[6];
 std::atomic<bool> g_pad_cpu_build{false};
 std::atomic<int> g_pad_cpu_state{0}; /* 0 idle, 1 building, 2 ready */
 std::atomic<int> g_pad_families_done{0};
+std::atomic<bool> g_pad_generating{false};
 bool g_pad_uploaded[6] = {};
 std::chrono::steady_clock::time_point g_assets_t0{};
 bool g_assets_done_logged = false;
@@ -3631,6 +3634,202 @@ void upload_pad_family(int family)
     std::fprintf(stderr, "[overlay] pad masks family %d upload %.1f ms\n", family, ms);
 }
 
+constexpr uint32_t kMaskCacheFormat = 1;
+constexpr uint32_t kMaskAlgoVersion = 1;
+
+uint64_t fnv1a(uint64_t h, const void* data, size_t n)
+{
+    const auto* p = static_cast<const unsigned char*>(data);
+    for (size_t i = 0; i < n; i++) {
+        h ^= p[i];
+        h *= 1099511628211ull;
+    }
+    return h;
+}
+
+uint64_t pad_source_hash(int family)
+{
+    uint64_t h = 14695981039346656037ull;
+    const uint32_t algo = kMaskAlgoVersion;
+    h = fnv1a(h, &algo, sizeof algo);
+    auto add = [&](const unsigned char* p, size_t n) {
+        const uint32_t len = (uint32_t)n;
+        h = fnv1a(h, &len, sizeof len);
+        if (p && n) h = fnv1a(h, p, n);
+    };
+    size_t n = 0;
+    const unsigned char* p = pad_png(family, &n);
+    add(p, n);
+    p = pad_top_png(family, &n);
+    add(p, n);
+    p = pad_face_png(family, &n);
+    add(p, n);
+    p = pad_bumper_png(family, &n);
+    add(p, n);
+    p = pad_touch_png(family, &n);
+    add(p, n);
+    p = pad_led_png(family, &n);
+    add(p, n);
+    p = pad_led_top_png(family, &n);
+    add(p, n);
+    return h;
+}
+
+std::filesystem::path overlay_cache_dir()
+{
+    const char* ini = dod3_settings_path();
+    std::filesystem::path base = (ini && *ini) ? std::filesystem::u8path(ini).parent_path() : std::filesystem::path();
+    if (base.empty()) base = ".";
+    return base / "cache" / "overlay";
+}
+
+std::filesystem::path overlay_cache_file(int family)
+{
+    return overlay_cache_dir() / ("family" + std::to_string(family) + ".bin");
+}
+
+void cache_blobs(int family, std::vector<PadTex*>& out)
+{
+    out.clear();
+    out.push_back(&g_pad_tex[family]);
+    out.push_back(&g_pad_top[family]);
+    out.push_back(&g_pad_face[family]);
+    for (int id = 0; id < 16; id++) out.push_back(&g_front_mask[family][id]);
+    for (int id = 0; id < 4; id++) out.push_back(&g_top_mask[family][id]);
+    out.push_back(&g_touch_mask[family]);
+    out.push_back(&g_led_front[family]);
+    out.push_back(&g_led_top[family]);
+    out.push_back(&g_touch_cover[family]);
+    if (family == 4) out.push_back(&g_ps5_l1_cover);
+}
+
+bool write_cache_u32(FILE* f, uint32_t v) { return std::fwrite(&v, 4, 1, f) == 1; }
+bool read_cache_u32(FILE* f, uint32_t* v) { return std::fread(v, 4, 1, f) == 1; }
+
+bool load_pad_cache(int family)
+{
+    const auto t0 = std::chrono::steady_clock::now();
+    const std::filesystem::path path = overlay_cache_file(family);
+    FILE* f = std::fopen(path.string().c_str(), "rb");
+    if (!f) return false;
+    char magic[4] = {};
+    uint32_t format = 0, algo = 0, count = 0;
+    uint64_t hash = 0;
+    bool ok = std::fread(magic, 1, 4, f) == 4 && std::memcmp(magic, "D3MK", 4) == 0 &&
+              read_cache_u32(f, &format) && read_cache_u32(f, &algo) &&
+              std::fread(&hash, 8, 1, f) == 1 && read_cache_u32(f, &count);
+    std::vector<PadTex*> blobs;
+    cache_blobs(family, blobs);
+    ok = ok && format == kMaskCacheFormat && algo == kMaskAlgoVersion && hash == pad_source_hash(family) &&
+         count == blobs.size();
+    for (uint32_t i = 0; ok && i < count; i++) {
+        uint32_t w = 0, h = 0, raw_n = 0, comp_n = 0;
+        ok = read_cache_u32(f, &w) && read_cache_u32(f, &h) && read_cache_u32(f, &raw_n) && read_cache_u32(f, &comp_n);
+        if (!ok) break;
+        if (w == 0 || h == 0) {
+            blobs[i]->w = 0;
+            blobs[i]->h = 0;
+            blobs[i]->cpu.clear();
+            blobs[i]->tried = true;
+            continue;
+        }
+        if (raw_n != w * h * 4 || comp_n == 0 || comp_n > raw_n + 1024) {
+            ok = false;
+            break;
+        }
+        std::vector<uint8_t> comp(comp_n), raw(raw_n);
+        if (std::fread(comp.data(), 1, comp_n, f) != comp_n) {
+            ok = false;
+            break;
+        }
+        uLongf dest = raw_n;
+        if (uncompress(raw.data(), &dest, comp.data(), comp_n) != Z_OK || dest != raw_n) {
+            ok = false;
+            break;
+        }
+        blobs[i]->w = (int)w;
+        blobs[i]->h = (int)h;
+        blobs[i]->cpu.swap(raw);
+        blobs[i]->tried = true;
+        blobs[i]->tex = nullptr;
+    }
+    float uv[20];
+    ok = ok && std::fread(uv, sizeof(float), 20, f) == 20;
+    std::fclose(f);
+    if (!ok) {
+        for (PadTex* t : blobs) {
+            t->cpu.clear();
+            t->w = 0;
+            t->h = 0;
+            t->tried = false;
+            t->tex = nullptr;
+        }
+        g_masks_ready[family] = false;
+        return false;
+    }
+    std::memcpy(g_front_uv[family], uv, sizeof(float) * 4);
+    std::memcpy(g_top_uv[family], uv + 4, sizeof(float) * 4);
+    std::memcpy(g_touch_box[family], uv + 8, sizeof(float) * 4);
+    std::memcpy(g_touch_trap[family], uv + 12, sizeof(float) * 6);
+    g_masks_ready[family] = true;
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::fprintf(stderr, "[overlay] mask cache hit family %d %.1f ms\n", family, ms);
+    return true;
+}
+
+void write_pad_cache(int family)
+{
+    const auto t0 = std::chrono::steady_clock::now();
+    std::error_code ec;
+    std::filesystem::create_directories(overlay_cache_dir(), ec);
+    const std::filesystem::path path = overlay_cache_file(family);
+    const std::filesystem::path tmp = overlay_cache_dir() / ("family" + std::to_string(family) + ".tmp");
+    FILE* f = std::fopen(tmp.string().c_str(), "wb");
+    if (!f) return;
+    std::vector<PadTex*> blobs;
+    cache_blobs(family, blobs);
+    const uint64_t hash = pad_source_hash(family);
+    const uint32_t count = (uint32_t)blobs.size();
+    bool ok = std::fwrite("D3MK", 1, 4, f) == 4 && write_cache_u32(f, kMaskCacheFormat) &&
+              write_cache_u32(f, kMaskAlgoVersion) && std::fwrite(&hash, 8, 1, f) == 1 && write_cache_u32(f, count);
+    for (PadTex* t : blobs) {
+        const uint32_t w = t->w > 0 ? (uint32_t)t->w : 0;
+        const uint32_t h = t->h > 0 ? (uint32_t)t->h : 0;
+        const uint32_t raw_n = (w && h && t->cpu.size() == (size_t)w * h * 4) ? w * h * 4 : 0;
+        if (!raw_n) {
+            ok = ok && write_cache_u32(f, 0) && write_cache_u32(f, 0) && write_cache_u32(f, 0) && write_cache_u32(f, 0);
+            continue;
+        }
+        uLongf comp_n = compressBound(raw_n);
+        std::vector<uint8_t> comp(comp_n);
+        if (compress2(comp.data(), &comp_n, t->cpu.data(), raw_n, Z_BEST_SPEED) != Z_OK) {
+            ok = false;
+            break;
+        }
+        ok = ok && write_cache_u32(f, w) && write_cache_u32(f, h) && write_cache_u32(f, raw_n) &&
+             write_cache_u32(f, (uint32_t)comp_n) && std::fwrite(comp.data(), 1, comp_n, f) == comp_n;
+    }
+    float uv[20];
+    std::memcpy(uv, g_front_uv[family], sizeof(float) * 4);
+    std::memcpy(uv + 4, g_top_uv[family], sizeof(float) * 4);
+    std::memcpy(uv + 8, g_touch_box[family], sizeof(float) * 4);
+    std::memcpy(uv + 12, g_touch_trap[family], sizeof(float) * 6);
+    ok = ok && std::fwrite(uv, sizeof(float), 20, f) == 20;
+    std::fclose(f);
+    if (!ok) {
+        std::filesystem::remove(tmp, ec);
+        return;
+    }
+    std::filesystem::remove(path, ec);
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {
+        std::filesystem::remove(tmp, ec);
+        return;
+    }
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    std::fprintf(stderr, "[overlay] mask cache write family %d %.1f ms\n", family, ms);
+}
+
 void start_pad_assets()
 {
     int expected = 0;
@@ -3643,13 +3842,20 @@ void start_pad_assets()
     g_pad_worker = std::thread([] {
         g_pad_cpu_build.store(true, std::memory_order_relaxed);
         g_pad_families_done.store(0, std::memory_order_relaxed);
+        g_pad_generating.store(false, std::memory_order_relaxed);
         for (int family = 1; family <= 5; family++) {
             if (g_pad_stop.load(std::memory_order_relaxed)) break;
             if (family < 1 || family > 5) continue;
-            decode_pad_front(family);
-            ensure_pad_masks(family);
+            if (!load_pad_cache(family)) {
+                std::fprintf(stderr, "[overlay] mask cache miss family %d\n", family);
+                g_pad_generating.store(true, std::memory_order_relaxed);
+                decode_pad_front(family);
+                ensure_pad_masks(family);
+                write_pad_cache(family);
+            }
             g_pad_families_done.store(family, std::memory_order_relaxed);
         }
+        g_pad_generating.store(false, std::memory_order_relaxed);
         g_pad_cpu_build.store(false, std::memory_order_relaxed);
         g_pad_cpu_state.store(2, std::memory_order_release);
     });
@@ -5394,7 +5600,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                 if (i == kController) body_flags |= ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
                 if (i == kStatus) body_flags |= ImGuiWindowFlags_NoNav;
                 ImGui::BeginChild("##tabbody", ImVec2(0, -footer), ImGuiChildFlags_None, body_flags);
-                if (i == kController && !pad_assets_ready()) {
+                if (i == kController && !pad_assets_ready() && g_pad_generating.load(std::memory_order_relaxed)) {
                     draw_assets_loading(s);
                 } else if (i == kStatus) {
                     if (g_focus_tab == kStatus) g_focus_tab = -1;
