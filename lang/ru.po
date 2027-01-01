@@ -2422,6 +2422,30 @@ msgid "purrr"
 msgstr "мррр"
 
 #: src/ui/home_overlay.cpp
+msgid "Hey, gentle!"
+msgstr "Эй, полегче!"
+
+#: src/ui/home_overlay.cpp
+msgid "That tickles!"
+msgstr "Щекотно!"
+
+#: src/ui/home_overlay.cpp
+msgid "Easy there!"
+msgstr "Аккуратнее!"
+
+#: src/ui/home_overlay.cpp
+msgid "mmm"
+msgstr "ммм"
+
+#: src/ui/home_overlay.cpp
+msgid "more pets"
+msgstr "еще гладь"
+
+#: src/ui/home_overlay.cpp
+msgid "happy pad"
+msgstr "довольный геймпад"
+
+#: src/ui/home_overlay.cpp
 msgid "Touchpad"
 msgstr "Тачпад"
 

@@ -963,6 +963,44 @@ bool pdh_ready()
     return true;
 }
 
+int windows_cpu_temp()
+{
+    /* PDH thermal zone, no admin prompt. Temperature is Kelvin. */
+    HMODULE pdh = LoadLibraryA("pdh.dll");
+    if (pdh) {
+        using OpenFn = long (*)(const char*, uintptr_t, void**);
+        using AddFn = long (*)(void*, const char*, uintptr_t, void**);
+        using CollectFn = long (*)(void*);
+        using GetFn = long (*)(void*, unsigned, unsigned*, PdhValue*);
+        using CloseFn = long (*)(void*);
+        auto open = (OpenFn)GetProcAddress(pdh, "PdhOpenQueryA");
+        auto add = (AddFn)GetProcAddress(pdh, "PdhAddEnglishCounterA");
+        auto collect = (CollectFn)GetProcAddress(pdh, "PdhCollectQueryData");
+        auto get = (GetFn)GetProcAddress(pdh, "PdhGetFormattedCounterValue");
+        auto close = (CloseFn)GetProcAddress(pdh, "PdhCloseQuery");
+        void* query = nullptr;
+        void* counter = nullptr;
+        if (open && add && collect && get && open(nullptr, 0, &query) == 0) {
+            if (add(query, "\\Thermal Zone Information(*)\\Temperature", 0, &counter) == 0) {
+                collect(query);
+                collect(query);
+                PdhValue value{};
+                unsigned type = 0;
+                if (get(counter, 0x00000200, &type, &value) == 0) {
+                    int c = (int)(value.value + 0.5);
+                    if (c > 200) c -= 273;
+                    if (c > 0 && c < 125) {
+                        if (close) close(query);
+                        return c;
+                    }
+                }
+            }
+            if (close) close(query);
+        }
+    }
+    return -1;
+}
+
 int windows_disk_busy()
 {
     if (!pdh_ready()) return -1;
@@ -1083,6 +1121,11 @@ void poll_hardware()
         g_hw.gpu_pct = gpu_pct;
         g_hw.gpu_pct_ok = true;
     }
+    const int cpu = windows_cpu_temp();
+    if (cpu > 0) {
+        g_hw.cpu_c = cpu;
+        g_hw.cpu_ok = true;
+    }
 #elif defined(__linux__)
     std::ifstream mem("/proc/meminfo");
     std::string key;
@@ -1129,73 +1172,17 @@ void poll_hardware()
     }
 }
 
-constexpr int kHist = 240;
-float g_hist_fps[kHist] = {};
-float g_hist_ms[kHist] = {};
-float g_hist_cpu[kHist] = {};
-float g_hist_gpu[kHist] = {};
-float g_hist_ram[kHist] = {};
-float g_hist_disk[kHist] = {};
-int g_hist_count = 0;
-int g_hist_head = 0;
-uint64_t g_hist_at_us = 0;
-
-void sample_status_hist()
-{
-    const uint64_t now = dod3_now_us();
-    if (g_hist_at_us && now - g_hist_at_us < 250000) return;
-    g_hist_at_us = now;
-    float fps = 0, ms = 0, worst = 0;
-    dod3_overlay_perf_stats(&fps, &ms, &worst);
-    poll_hardware();
-    g_hist_fps[g_hist_head] = fps;
-    g_hist_ms[g_hist_head] = ms;
-    g_hist_cpu[g_hist_head] = g_hw.cpu_pct_ok ? (float)g_hw.cpu_pct : 0.0f;
-    g_hist_gpu[g_hist_head] = g_hw.gpu_pct_ok ? (float)g_hw.gpu_pct : 0.0f;
-    g_hist_ram[g_hist_head] = g_hw.ram_pct_ok ? (float)g_hw.ram_pct : 0.0f;
-    g_hist_disk[g_hist_head] = g_hw.disk_ok ? (float)g_hw.disk_pct : 0.0f;
-    g_hist_head = (g_hist_head + 1) % kHist;
-    if (g_hist_count < kHist) g_hist_count++;
-}
-
-void draw_hist_line(ImDrawList* dl, ImVec2 a, ImVec2 b, const float* hist, float vmax, ImU32 col)
-{
-    if (g_hist_count < 2 || vmax <= 0.0f) return;
-    const float w = b.x - a.x, h = b.y - a.y;
-    ImVec2 prev{};
-    for (int n = 0; n < g_hist_count; n++) {
-        const int i = (g_hist_head - g_hist_count + n + kHist) % kHist;
-        const float x = a.x + w * (float)n / (float)(kHist - 1);
-        float v = hist[i] / vmax;
-        if (v < 0) v = 0;
-        if (v > 1) v = 1;
-        const ImVec2 p(x, b.y - v * h);
-        if (n) dl->AddLine(prev, p, col, 1.4f);
-        prev = p;
-    }
-}
-
 ImTextureData* pad_texture(int family, int* w, int* h);
 
 void draw_status(const Fonts& fonts, float s, int api)
 {
     auto px = [s](float v) { return v * s; };
-    sample_status_hist();
     ImGui::PushFont(fonts.regular, px(14));
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const float avail_w = ImGui::GetContentRegionAvail().x;
-    const float avail_h = ImGui::GetContentRegionAvail().y;
 
     const int kind = connected_family();
-    int iw = 0, ih = 0;
-    ImTextureData* icon = (kind >= 1 && kind <= 5) ? pad_texture(kind, &iw, &ih) : nullptr;
-    const float icon_h = px(36);
-    float icon_w = icon_h;
-    if (icon && iw > 0 && ih > 0) icon_w = icon_h * (float)iw / (float)ih;
-    if (icon)
-        ImGui::GetWindowDrawList()->AddImage(icon->GetTexRef(), origin, origin + ImVec2(icon_w, icon_h),
-                                             ImVec2(0, 0), ImVec2(1, 1), IM_COL32(236, 236, 240, 255));
-    ImGui::SetCursorScreenPos(ImVec2(origin.x + icon_w + px(10), origin.y + px(2)));
+    ImGui::SetCursorScreenPos(origin);
     ImGui::Text("%s: %s", tr("Gamepad"), family_name(kind));
     char bat[64];
     battery_text(bat, sizeof bat);
@@ -1204,9 +1191,7 @@ void draw_status(const Fonts& fonts, float s, int api)
         bat_value = bat + strlen(tr("Battery"));
         while (*bat_value == ' ') bat_value++;
     }
-    ImGui::SetCursorScreenPos(ImVec2(origin.x + icon_w + px(10), origin.y + px(22)));
     ImGui::Text("%s  %s", tr("Battery"), bat_value);
-    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + px(48)));
     ImGui::Text("%s  %s", tr("Renderer"), renderer_name(api));
     ImGui::Text("%s  %s", tr("Upscaler"), upscaler_name(rsx_upscale_mode()));
 
@@ -1225,47 +1210,25 @@ void draw_status(const Fonts& fonts, float s, int api)
         n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %d%%\n", tr("Disk"), g_hw.disk_pct);
     else
         n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %s\n", tr("Disk"), na);
-    if (g_hw.gpu_pct_ok && g_hw.gpu_ok)
-        n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %d%%  %d %s\n", tr("GPU"), g_hw.gpu_pct, g_hw.gpu_c, tr("C"));
+    if (g_hw.gpu_ok && g_hw.gpu_pct_ok)
+        n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s: %d %s %d%%\n", tr("GPU"), g_hw.gpu_c, tr("C"), g_hw.gpu_pct);
+    else if (g_hw.gpu_ok)
+        n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s: %d %s\n", tr("GPU"), g_hw.gpu_c, tr("C"));
     else if (g_hw.gpu_pct_ok)
-        n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %d%%\n", tr("GPU"), g_hw.gpu_pct);
+        n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s: %d%%\n", tr("GPU"), g_hw.gpu_pct);
     else
-        n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %s\n", tr("GPU"), na);
-    if (g_hw.cpu_pct_ok && g_hw.cpu_ok)
-        std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %d%%  %d %s", tr("CPU"), g_hw.cpu_pct, g_hw.cpu_c, tr("C"));
+        n += std::snprintf(perf + n, sizeof perf - (size_t)n, "%s: %s\n", tr("GPU"), na);
+    if (g_hw.cpu_ok && g_hw.cpu_pct_ok)
+        std::snprintf(perf + n, sizeof perf - (size_t)n, "%s: %d %s %d%%", tr("CPU"), g_hw.cpu_c, tr("C"), g_hw.cpu_pct);
+    else if (g_hw.cpu_ok)
+        std::snprintf(perf + n, sizeof perf - (size_t)n, "%s: %d %s", tr("CPU"), g_hw.cpu_c, tr("C"));
     else if (g_hw.cpu_pct_ok)
-        std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %d%%", tr("CPU"), g_hw.cpu_pct);
+        std::snprintf(perf + n, sizeof perf - (size_t)n, "%s: %d%%", tr("CPU"), g_hw.cpu_pct);
     else
-        std::snprintf(perf + n, sizeof perf - (size_t)n, "%s  %s", tr("CPU"), na);
+        std::snprintf(perf + n, sizeof perf - (size_t)n, "%s: %s", tr("CPU"), na);
     const ImVec2 perf_sz = ImGui::CalcTextSize(perf);
     ImGui::SetCursorScreenPos(ImVec2(origin.x + avail_w - perf_sz.x, origin.y));
     ImGui::TextUnformatted(perf);
-
-    const float graph_top = origin.y + std::max(icon_h + px(36), perf_sz.y) + px(16);
-    const float graph_h = std::max(px(40.0f), (origin.y + avail_h - graph_top - px(8)) / 6.0f);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    struct Graph { const char* label; const float* hist; float vmax; ImU32 col; float now; };
-    const Graph graphs[6] = {
-        { tr("FPS"), g_hist_fps, 90.0f, IM_COL32(120, 210, 140, 255), fps },
-        { tr("Frame time"), g_hist_ms, 33.0f, IM_COL32(120, 180, 230, 255), ms },
-        { tr("CPU"), g_hist_cpu, 100.0f, IM_COL32(230, 180, 90, 255), g_hw.cpu_pct_ok ? (float)g_hw.cpu_pct : 0 },
-        { tr("GPU"), g_hist_gpu, 100.0f, IM_COL32(220, 110, 120, 255), g_hw.gpu_pct_ok ? (float)g_hw.gpu_pct : 0 },
-        { tr("RAM"), g_hist_ram, 100.0f, IM_COL32(180, 150, 230, 255), g_hw.ram_pct_ok ? (float)g_hw.ram_pct : 0 },
-        { tr("Disk"), g_hist_disk, 100.0f, IM_COL32(150, 200, 210, 255), g_hw.disk_ok ? (float)g_hw.disk_pct : 0 },
-    };
-    for (int g = 0; g < 6; g++) {
-        const ImVec2 a(origin.x, graph_top + graph_h * (float)g);
-        const ImVec2 b(origin.x + avail_w, a.y + graph_h - px(6));
-        dl->AddRectFilled(a, b, IM_COL32(255, 255, 255, 10), px(6));
-        draw_hist_line(dl, a + ImVec2(px(8), px(16)), b - ImVec2(px(8), px(6)), graphs[g].hist, graphs[g].vmax, graphs[g].col);
-        char tag[64];
-        if (g == 1)
-            std::snprintf(tag, sizeof tag, "%s  %.1f %s", graphs[g].label, graphs[g].now, tr("ms"));
-        else
-            std::snprintf(tag, sizeof tag, "%s  %.0f", graphs[g].label, graphs[g].now);
-        dl->AddText(a + ImVec2(px(8), px(2)), IM_COL32(220, 220, 226, 255), tag);
-    }
-    ImGui::Dummy(ImVec2(avail_w, avail_h));
     ImGui::PopFont();
 }
 
@@ -1309,7 +1272,8 @@ void draw_cheats(const Fonts& fonts, float s)
     ImGui::Indent(px(8));
     ImGui::TextWrapped("%s", tr("These apply immediately and are saved to dod3.ini. Turning any cheat on marks this session Casual."));
     ImGui::Spacing();
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, px(10));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, px(12));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(10), px(6)));
     for (int i = 0; i < 6; i++) {
         bool on = dod3_cheat_enabled(kCheatKeys[i]);
         ImGui::PushID(i);
@@ -1322,7 +1286,7 @@ void draw_cheats(const Fonts& fonts, float s)
         ImGui::Spacing();
         ImGui::PopID();
     }
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(2);
     ImGui::Unindent(px(8));
     ImGui::PopFont();
     if (!g_cheats_drawn) {
@@ -2569,7 +2533,16 @@ void fill_top_led_band(const std::vector<uint8_t>& rgba, int w, int h, std::vect
     }
     fill.assign((size_t)w * h, 0);
     if (x1 < x0) return;
-    const int cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const int cx = (x0 + x1) / 2;
+    int cy = (y0 + y1) / 2;
+    /* The front slot sits below the body. Seed the cavity there, not in the shell. */
+    for (int y = y1 - 8; y > y0 + (y1 - y0) / 2; y--) {
+        if (cx < 0 || cx >= w || y < 0 || y >= h) continue;
+        if (!wall[(size_t)y * w + cx] && !exterior[(size_t)y * w + cx]) {
+            cy = y;
+            break;
+        }
+    }
     std::vector<uint8_t> cavity((size_t)w * h, 0);
     if (!wall[(size_t)cy * w + cx] && !exterior[(size_t)cy * w + cx]) {
         stack.push_back(cy * w + cx);
@@ -2630,6 +2603,39 @@ void fill_top_led_band(const std::vector<uint8_t>& rgba, int w, int h, std::vect
     }
     for (int i = 0; i < w * h; i++)
         if (outside[(size_t)i]) fill[(size_t)i] = 0;
+    /* Light belongs inside the lower slot corners, not on the outline stroke. */
+    int sx0 = w, sy0 = h, sx1 = -1, sy1 = -1;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            if (!cavity[(size_t)y * w + x]) continue;
+            if (x < sx0) sx0 = x;
+            if (x > sx1) sx1 = x;
+            if (y < sy0) sy0 = y;
+            if (y > sy1) sy1 = y;
+        }
+    }
+    fill.assign((size_t)w * h, 0);
+    if (sx1 > sx0 && sy1 > sy0) {
+        const int midy = (sy0 + sy1) / 2;
+        const int cap = std::max(28, (sx1 - sx0) / 6);
+        const int inset = 4;
+        for (int y = midy; y <= sy1; y++) {
+            for (int x = sx0; x <= sx1; x++) {
+                const size_t i = (size_t)y * w + x;
+                if (!cavity[i] || layer_lit(rgba, (int)i)) continue;
+                if (x > sx0 + cap && x < sx1 - cap) continue;
+                bool near_stroke = false;
+                for (int dy = -inset; dy <= inset && !near_stroke; dy++) {
+                    for (int dx = -inset; dx <= inset; dx++) {
+                        const int nx = x + dx, ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                        if (layer_lit(rgba, ny * w + nx)) near_stroke = true;
+                    }
+                }
+                if (!near_stroke) fill[i] = 1;
+            }
+        }
+    }
 }
 
 void fade_led_alpha(std::vector<uint8_t>& tex, int w, int h, bool from_top, float portion)
@@ -2879,8 +2885,12 @@ void texture_from_led_layer(const std::vector<uint8_t>& rgba, int w, int h, PadT
         else {
             /* Clip first so the later fade is not cut into a hard edge. */
             clip_led_to_fill(out, fill, w, h, &rgba);
-            fade_top_led_caps(out);
             clip_led_to_fill(out, fill, w, h, &rgba);
+            uint8_t* led = pad_pixels(out);
+            if (led) {
+                for (int i = 0; i < out.w * out.h; i++)
+                    if (layer_lit(rgba, i)) led[i * 4 + 3] = 0;
+            }
         }
     }
 }
@@ -3619,11 +3629,20 @@ void trim_ps4_top_l2(const std::vector<uint8_t>& top, int w, int h, PadTex& l2, 
     const int right_line = stroke_y(w * 2 / 3, w * 11 / 12);
     const int line = left_line > 0 ? left_line : right_line;
     if (line < 0) return;
-    const int cut = std::max(0, line * mh / h);
+    /* The inner line sits across the trigger. Only the shell above that line
+     * is extra; the chamber below it stays lit. */
+    int lit_before = 0;
+    for (int i = 0; i < mw * mh; i++) lit_before += lp[i * 4 + 3] > 0;
+    std::vector<uint8_t> saved((size_t)mw * mh * 4);
+    std::memcpy(saved.data(), lp, saved.size());
+    const int cut = std::max(0, (line - 2) * mh / h);
     for (int y = 0; y < cut && y < mh; y++) {
         for (int x = 0; x < mw / 2; x++)
             lp[((size_t)y * mw + x) * 4 + 3] = 0;
     }
+    int lit_after = 0;
+    for (int i = 0; i < mw * mh; i++) lit_after += lp[i * 4 + 3] > 0;
+    if (lit_after < 20 || lit_after * 3 < lit_before) std::memcpy(lp, saved.data(), saved.size());
     /* Keep the two top corners alike: a left pixel survives only if the
      * mirrored right trigger also fills that spot. */
     for (int y = 0; y < mh; y++) {
@@ -3827,7 +3846,7 @@ void upload_pad_family(int family)
 }
 
 constexpr uint32_t kMaskCacheFormat = 1;
-constexpr uint32_t kMaskAlgoVersion = 2;
+constexpr uint32_t kMaskAlgoVersion = 3;
 
 uint64_t fnv1a(uint64_t h, const void* data, size_t n)
 {
@@ -4469,36 +4488,42 @@ void draw_light_pill(ImDrawList* dl, float cx, float y, float pill_w, float pill
         dl->AddText(ImVec2(cx - ts.x * 0.5f, y + (pill_h - ts.y) * 0.5f), IM_COL32(236, 236, 240, 255), on);
         return;
     }
-    const float rad = std::clamp(px(11.0f), px(9.0f), px(15.0f));
-    const float gap = rad * 3.0f;
-    const float row_y = y + px(8) + rad;
     const char* labels[3] = { tr("Normal"), tr("Low HP"), tr("Intoner") };
     const LightRgb cols[3] = { g_lb_static, g_lb_low, g_lb_intoner };
     const bool circles_on = inside && g_lb_on;
+    float chip_w[3];
+    float chips_w = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        chip_w[i] = ImGui::CalcTextSize(labels[i]).x + px(28);
+        chips_w += chip_w[i];
+    }
+    const float chip_gap = px(14);
+    chips_w += chip_gap * 2.0f;
+    float chip_x = cx - chips_w * 0.5f;
+    const float chip_h = px(26);
+    const float row_y = y + px(6);
     if (!circles_on) {
         ImGui::BeginDisabled();
         ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
     }
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, chip_h * 0.5f);
     for (int i = 0; i < 3; i++) {
-        const ImVec2 at(cx + (float)(i - 1) * gap, row_y);
-        ImGui::SetCursorScreenPos(ImVec2(at.x - rad, at.y - rad));
+        ImGui::SetCursorScreenPos(ImVec2(chip_x, row_y));
         ImGui::PushID(700 + i);
-        const bool pressed = ImGui::InvisibleButton("##lbdot", ImVec2(rad * 2.0f, rad * 2.0f));
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(cols[i].r / 255.0f, cols[i].g / 255.0f, cols[i].b / 255.0f, circles_on ? 0.92f : 0.35f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.96f, 0.95f, 0.94f, 1));
+        const bool pressed = ImGui::Button(labels[i], ImVec2(chip_w[i], chip_h));
+        ImGui::PopStyleColor(2);
         g_lb_circle_id[i] = ImGui::GetItemID();
-        const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
-        const bool focused = ImGui::IsItemFocused();
-        const int dim = circles_on ? 255 : 90;
-        dl->AddCircleFilled(at, rad, IM_COL32(cols[i].r, cols[i].g, cols[i].b, dim), 24);
-        dl->AddCircle(at, rad, IM_COL32(255, 255, 255, hovered || focused ? 230 : 140), 24, 1.6f);
-        if (focused) dl->AddCircle(at, rad + px(3), kCrimson, 24, 2.2f);
-        if (hovered && circles_on && !ImGui::IsPopupOpen("##lb_picker")) ImGui::SetTooltip("%s", labels[i]);
-        if (focused && !hovered && !ImGui::IsPopupOpen("##lb_picker")) {
-            const ImVec2 ts = ImGui::CalcTextSize(labels[i]);
-            dl->AddText(ImVec2(at.x - ts.x * 0.5f, at.y - rad - ts.y - px(3)), IM_COL32(255, 236, 238, 255), labels[i]);
+        if (ImGui::IsItemFocused()) {
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            dl->AddRect(a - ImVec2(2, 2), b + ImVec2(2, 2), kCrimson, chip_h * 0.5f + 2.0f, 0, 2.0f);
         }
         if (pressed && circles_on) open_light_picker(i);
         ImGui::PopID();
+        chip_x += chip_w[i] + chip_gap;
     }
+    ImGui::PopStyleVar();
     if (!circles_on) {
         ImGui::PopItemFlag();
         ImGui::EndDisabled();
@@ -4902,6 +4927,7 @@ void draw_controller(const Fonts& fonts, float s)
             for (int i = 1; i < 6; i++)
                 if (cur && !strcmp(cur, values[i])) style = i;
             ImGui::SetNextItemWidth(px(92));
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetFrameHeight() * 0.5f);
             if (ImGui::BeginCombo("##prompts", styles[style])) {
                 for (int i = 0; i < 6; i++) {
                     if (ImGui::Selectable(styles[i], style == i)) {
@@ -4914,6 +4940,7 @@ void draw_controller(const Fonts& fonts, float s)
                 }
                 ImGui::EndCombo();
             }
+            ImGui::PopStyleVar();
             focus_ring();
         }
         ImGui::SameLine();
@@ -4936,10 +4963,11 @@ void draw_controller(const Fonts& fonts, float s)
     const float body_h = ImGui::GetContentRegionAvail().y;
     const float spacing = ImGui::GetStyle().ItemSpacing.y;
     const float frame_h = ImGui::GetFrameHeight();
-    float shoulder_h = std::clamp(body_h * 0.28f, px(88.0f), px(168.0f));
+    float shoulder_h = std::clamp(body_h * 0.28f, px(88.0f), px(168.0f)) + px(10);
     load_lightbar();
     const bool show_touch = inside && (g_family == 3 || g_family == 4);
     const bool show_reset = inside && g_edit;
+    const bool reserve_reset = inside;
     const bool show_light = inside && (g_family == 3 || g_family == 4);
     /* PS4 is the baseline: reserve its lightbar and touch rows on every pad
      * so the side columns share one vertical placement. */
@@ -4952,14 +4980,15 @@ void draw_controller(const Fonts& fonts, float s)
         g_lb_circle_id[0] = g_lb_circle_id[1] = g_lb_circle_id[2] = 0;
     }
     const float stack_gap = px(8);
-    const float pill_h = g_edit ? frame_h * 2.0f + px(18) : frame_h;
-    const int stack_n = (reserve_light ? 1 : 0) + (reserve_touch ? 1 : 0) + (show_reset ? 1 : 0);
+    /* View and edit share the edit-mode stack height so the pad does not jump. */
+    const float pill_h = frame_h * 2.0f + px(18);
+    const int stack_n = (reserve_light ? 1 : 0) + (reserve_touch ? 1 : 0) + (reserve_reset ? 1 : 0);
     float stack_h = 0.0f;
     if (stack_n) {
         stack_h = px(10);
         if (reserve_light) stack_h += pill_h;
         if (reserve_touch) stack_h += frame_h;
-        if (show_reset) stack_h += frame_h;
+        if (reserve_reset) stack_h += frame_h;
         stack_h += stack_gap * (float)(stack_n - 1);
     }
     const int dummies = stack_n ? 3 : 2;
@@ -5078,7 +5107,7 @@ void draw_controller(const Fonts& fonts, float s)
                 twid = thgt * (cu * (float)g_pad_top[g_family].w) / (cv * (float)g_pad_top[g_family].h);
             }
         }
-        const ImVec2 top0(img_min.x + (img_size.x - twid) * 0.5f, shoulder_o.y + (shoulder_h - thgt) * 0.5f);
+        const ImVec2 top0(img_min.x + (img_size.x - twid) * 0.5f, shoulder_o.y + px(8) + (shoulder_h - thgt) * 0.5f);
         const ImVec2 top1 = top0 + ImVec2(twid, thgt);
         const ImVec2 uv0(tuv[0], tuv[1]), uv1(tuv[2], tuv[3]);
         if (g_top_body[g_family].tex)
@@ -5160,9 +5189,8 @@ void draw_controller(const Fonts& fonts, float s)
                     const float u = (sx / (float)tw - fuv[0]) / front_u;
                     const float v = (sy / (float)th - fuv[1]) / front_v;
                     const ImVec2 at(img_min.x + u * img_size.x, img_min.y + v * img_size.y);
-                    const int alpha = (int)(140 + 100 * std::clamp(pressure, 0.0f, 1.0f));
-                    dl->AddCircleFilled(at, rad, IM_COL32(255, 236, 238, alpha), 16);
-                    dl->AddCircle(at, rad, IM_COL32(222, 48, 62, 255), 16, 1.6f);
+                    (void)pressure;
+                    (void)at;
                 }
             }
         }
@@ -5225,9 +5253,12 @@ void draw_controller(const Fonts& fonts, float s)
         }
         const char* bubble = nullptr;
         ImU32 edge = kCrimson;
-        if (click) bubble = tr("Ow! That hurts!");
-        else if (dod3_now_us() < purr_until) {
-            bubble = tr("purrr");
+        if (click) {
+            static const char* const kOw[] = { "Ow! That hurts!", "Hey, gentle!", "That tickles!", "Easy there!" };
+            bubble = tr(kOw[(dod3_now_us() / 700000) % 4]);
+        } else if (dod3_now_us() < purr_until) {
+            static const char* const kPurr[] = { "purrr", "mmm", "more pets", "happy pad" };
+            bubble = tr(kPurr[(dod3_now_us() / 800000) % 4]);
             edge = IM_COL32(232, 168, 96, 255);
         }
         if (bubble) {
@@ -5241,6 +5272,42 @@ void draw_controller(const Fonts& fonts, float s)
             dl->AddRect(a, b, edge, px(8), 0, 1.6f);
             dl->AddText(ImVec2(a.x + px(10), a.y + px(5)), IM_COL32(255, 236, 238, 255), bubble);
         }
+        if (SDL_Gamepad* gp = pad0()) {
+            const int pads = SDL_GetNumGamepadTouchpads(gp);
+            for (int p = 0; p < pads; p++) {
+                const int fingers = SDL_GetNumGamepadTouchpadFingers(gp, p);
+                for (int f = 0; f < fingers && f < 2; f++) {
+                    bool down = false;
+                    float x = 0, y = 0, pressure = 0;
+                    if (!SDL_GetGamepadTouchpadFinger(gp, p, f, &down, &x, &y, &pressure) || !down) continue;
+                    const float* box = g_touch_box[g_family];
+                    if (box[2] <= box[0] || box[3] <= box[1] || tw <= 0 || th <= 0) continue;
+                    const float rad = std::max(3.0f, img_size.x * 0.012f);
+                    const float sprite_px = img_size.x > 1.0f ? (front_u * (float)tw) / img_size.x : 1.0f;
+                    const float pad = rad * sprite_px + 3.0f;
+                    float sx = 0, sy = 0;
+                    const float* trap = g_touch_trap[g_family];
+                    if (trap[1] > trap[0] && trap[3] > trap[2] && trap[5] > trap[4]) {
+                        const float fy = std::clamp(y, 0.0f, 1.0f);
+                        const float left = trap[2] + (trap[4] - trap[2]) * fy + pad;
+                        const float right = trap[3] + (trap[5] - trap[3]) * fy - pad;
+                        const float top = trap[0] + pad + (g_family == 3 ? pad * 2.0f : 0.0f);
+                        const float bot = trap[1] - pad;
+                        sx = left + std::clamp(x, 0.0f, 1.0f) * std::max(1.0f, right - left);
+                        sy = top + fy * std::max(1.0f, bot - top);
+                    } else {
+                        sx = box[0] + pad + std::clamp(x, 0.0f, 1.0f) * std::max(1.0f, box[2] - box[0] - pad * 2.0f);
+                        sy = box[1] + pad + std::clamp(y, 0.0f, 1.0f) * std::max(1.0f, box[3] - box[1] - pad * 2.0f);
+                    }
+                    const float u = (sx / (float)tw - fuv[0]) / front_u;
+                    const float v = (sy / (float)th - fuv[1]) / front_v;
+                    const ImVec2 at(img_min.x + u * img_size.x, img_min.y + v * img_size.y);
+                    const int alpha = (int)(140 + 100 * std::clamp(pressure, 0.0f, 1.0f));
+                    dl->AddCircleFilled(at, rad, IM_COL32(255, 236, 238, alpha), 16);
+                    dl->AddCircle(at, rad, IM_COL32(222, 48, 62, 255), 16, 1.6f);
+                }
+            }
+        }
     }
 
     if (stack_n) {
@@ -5252,8 +5319,9 @@ void draw_controller(const Fonts& fonts, float s)
         if (y + stack_draw > content_bottom) y = content_bottom - stack_draw;
         if (y < area.y) y = area.y;
         if (show_light) {
-            const char* touch_label = tr("Touchpad");
-            const float pill_w = std::min(mid_w - px(12), std::max(px(240.0f), ImGui::CalcTextSize(touch_label).x + px(120)));
+            const float need = ImGui::CalcTextSize(tr("Normal")).x + ImGui::CalcTextSize(tr("Low HP")).x +
+                               ImGui::CalcTextSize(tr("Intoner")).x + px(28) * 3.0f + px(14) * 2.0f + px(24);
+            const float pill_w = std::min(mid_w - px(12), std::max(px(280.0f), need));
             draw_light_pill(dl, cx, y, pill_w, pill_h, s, inside);
             y += pill_h + stack_gap;
         }
@@ -5371,6 +5439,8 @@ void draw_actions(const Fonts& fonts, float s)
     auto px = [s](float v) { return v * s; };
     ImGui::PushFont(fonts.semibold, px(15));
     ImGui::Indent(px(8));
+    ImGui::Dummy(ImVec2(0, px(6)));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, px(18));
     take_focus(kActions);
     const float action_w = std::max(px(80.0f), ImGui::GetContentRegionAvail().x - px(8));
     if (ImGui::Button(tr("Resume / Close Overlay"), ImVec2(action_w, px(40)))) set_open(false);
@@ -5421,6 +5491,7 @@ void draw_actions(const Fonts& fonts, float s)
     if (ImGui::Button(tr("Quit Game"), ImVec2(action_w, px(40)))) dod3_quit();
     focus_ring();
     ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
     ImGui::Unindent(px(8));
     ImGui::PopFont();
 }
@@ -5697,14 +5768,14 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     ImGui::PushFont(fonts.regular, px(15));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(36), px(22)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(36), px(10)));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(12), px(8)));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(12), px(10)));
     ImGui::PushStyleVar(ImGuiStyleVar_TabRounding, px(11));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, px(10));
     ImGui::PushStyleVar(ImGuiStyleVar_TabBarBorderSize, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_TabBarOverlineSize, 0.0f);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.85f));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.90f));
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_Tab, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_TabSelected, ImVec4(0, 0, 0, 0));
@@ -5733,7 +5804,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     snprintf(clock, sizeof clock, "%02d:%02d:%02d", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
 
     const float title_y = ImGui::GetCursorPosY();
-    ImGui::PushFont(fonts.display, px(28));
+    ImGui::PushFont(fonts.display, px(36));
     const float clock_w = ImGui::CalcTextSize(clock).x;
     ImGui::SetCursorPosX((ImGui::GetWindowWidth() - clock_w) * 0.5f);
     ImGui::TextColored(ImVec4(0.95f, 0.93f, 0.90f, 1), "%s", clock);
@@ -5811,7 +5882,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                 ImGui::PushFont(fonts.regular, px(15));
                 ImGuiWindowFlags body_flags = 0;
                 if (i == kController) body_flags |= ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
-                if (i == kStatus) body_flags |= ImGuiWindowFlags_NoNav;
+                if (i == kStatus) body_flags |= ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
                 ImGui::BeginChild("##tabbody", ImVec2(0, -footer), ImGuiChildFlags_None, body_flags);
                 if (i == kController && !pad_assets_ready() && g_pad_generating.load(std::memory_order_relaxed)) {
                     draw_assets_loading(s);

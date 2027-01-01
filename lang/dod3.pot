@@ -2400,6 +2400,24 @@ msgid "Press buttons on the controller to test them."
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "Hey, gentle!"
+msgstr ""
+
+msgid "That tickles!"
+msgstr ""
+
+msgid "Easy there!"
+msgstr ""
+
+msgid "mmm"
+msgstr ""
+
+msgid "more pets"
+msgstr ""
+
+msgid "happy pad"
+msgstr ""
+
 msgid "Ow! That hurts!"
 msgstr ""
 
