@@ -40,6 +40,8 @@ int dod3_freecam_fov_bits();
 /* The free camera flies: the game's own camera gets no mouse and no stick
  * (src/input/camera.cpp). Any thread. */
 bool dod3_freecam_active();
+/* The Home overlay's Toggle Freecam: the same as F5, at the next view. */
+void dod3_freecam_request_toggle();
 /* The free camera has the player's input now: it flies, the game is
  * showing its views, and Player Control is off. No key or button reaches the
  * game while it has (src/input/kbm.cpp). Any thread. */

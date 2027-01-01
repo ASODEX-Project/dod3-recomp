@@ -3,6 +3,8 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
+#include <mutex>
 #include <string>
 #include <utility>
 
@@ -96,18 +98,99 @@ struct Map {
     }
 };
 
+inline std::mutex& profile_mu()
+{
+    static std::mutex m;
+    return m;
+}
+
+inline std::array<Map, 6>& profiles()
+{
+    static auto result = [] {
+        std::array<Map, 6> r;
+        for (int i = 1; i <= 5; ++i) r[i] = Map::parse(std::getenv(keys[i]));
+        return r;
+    }();
+    return result;
+}
+
+inline Map live(int kind)
+{
+#if defined(__ANDROID__) || defined(PS3RECOMP_HOST_CONSOLE)
+    (void)kind;
+    return {};
+#endif
+    if (kind == 6) kind = 1;
+    if (kind < 1 || kind > 5) return {};
+    std::lock_guard<std::mutex> lk(profile_mu());
+    return profiles()[kind];
+}
+
+inline void store(int kind, const Map& map)
+{
+#if defined(__ANDROID__) || defined(PS3RECOMP_HOST_CONSOLE)
+    (void)kind;
+    (void)map;
+    return;
+#endif
+    if (kind == 6) kind = 1;
+    if (kind < 1 || kind > 5) return;
+    std::lock_guard<std::mutex> lk(profile_mu());
+    profiles()[kind] = map;
+}
+
+inline constexpr const char* touch_keys[] = { "", "", "", "DOD3_PAD_PS4_TOUCH", "DOD3_PAD_PS5_TOUCH", "" };
+
+inline int button_index(const char* name)
+{
+    if (!name || !*name) return -1;
+    for (int i = 0; i < 16; ++i)
+        if (!strcmp(buttons[i], name)) return i;
+    return -1;
+}
+
+inline std::array<int, 6>& touch_slots()
+{
+    static auto slots = [] {
+        std::array<int, 6> s;
+        s.fill(-1);
+        for (int i = 3; i <= 4; ++i) {
+            const int b = button_index(std::getenv(touch_keys[i]));
+            if (b >= 0 && b != 1 && b != 2) s[i] = b;
+        }
+        return s;
+    }();
+    return slots;
+}
+
+inline int touch_dup(int kind)
+{
+    if (kind != 3 && kind != 4) return -1;
+    std::lock_guard<std::mutex> lk(profile_mu());
+    return touch_slots()[kind];
+}
+
+inline void set_touch_dup(int kind, int button)
+{
+    if (kind != 3 && kind != 4) return;
+    if (button == 1 || button == 2) return;
+    std::lock_guard<std::mutex> lk(profile_mu());
+    touch_slots()[kind] = (button >= 0 && button < 16) ? button : -1;
+}
+
 inline const Map* profile(int kind)
 {
 #if defined(__ANDROID__) || defined(PS3RECOMP_HOST_CONSOLE)
+    (void)kind;
     return nullptr;
 #endif
     if (kind == 6) kind = 1;
     if (kind < 1 || kind > 5) return nullptr;
-    static const auto profiles = [] {
-        std::array<Map, 6> result;
-        for (int i = 1; i <= 5; ++i) result[i] = Map::parse(std::getenv(keys[i]));
-        return result;
-    }();
-    return profiles[kind].physical == Map{}.physical ? nullptr : &profiles[kind];
+    thread_local Map copy;
+    {
+        std::lock_guard<std::mutex> lk(profile_mu());
+        copy = profiles()[kind];
+    }
+    return copy.physical == Map{}.physical ? nullptr : &copy;
 }
 } // namespace dod3pad

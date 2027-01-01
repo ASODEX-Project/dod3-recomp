@@ -168,6 +168,14 @@ msgid "Spanish translation: the Japanese voices' movies"
 msgstr "İspanyolca çeviri: Japonca seslendirmeli videolar"
 
 #: src/install/install.cpp
+msgid "Brazilian Portuguese translation: the game"
+msgstr "Brezilya Portekizcesi çevirisi: oyun"
+
+#: src/install/install.cpp
+msgid "Brazilian Portuguese translation: the DLC"
+msgstr "Brezilya Portekizcesi çevirisi: DLC"
+
+#: src/install/install.cpp
 msgid "Turkish translation: the game"
 msgstr "Türkçe çeviri: ana oyun"
 
@@ -1033,7 +1041,7 @@ msgstr "KAMERA HASSASİYETİ"
 msgid "RESOLUTION"
 msgstr "ÇÖZÜNÜRLÜK"
 
-#: src/os/android/touchpad/touchpad.c
+#: src/os/android/touchpad/touchpad.c src/ui/home_overlay.cpp
 msgid "FPS"
 msgstr "FPS"
 
@@ -1448,7 +1456,7 @@ msgctxt "in-game"
 msgid "How sharp shadows are, and how many objects cast one."
 msgstr "Gölgelerin keskinliğini ve gölge oluşturan nesne sayısını belirler."
 
-#: src/patches/sysset.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
+#: src/patches/sysset.cpp src/ui/home_overlay.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
 msgid "Off"
 msgstr "Kapalı"
 
@@ -1529,7 +1537,7 @@ msgctxt "in-game"
 msgid "Marks such as blood on the ground and walls. From the next area."
 msgstr "Zemin ve duvarlardaki kan gibi yüzey izleri. Sonraki alanda geçerli."
 
-#: src/patches/sysset.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
+#: src/patches/sysset.cpp src/ui/home_overlay.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
 msgid "On"
 msgstr "Açık"
 
@@ -1891,7 +1899,7 @@ msgstr "Paket"
 msgid "The file picker could not be opened"
 msgstr "Seçim penceresi açılamadı"
 
-#: src/ui/device_setup.cpp src/ui/launcher.cpp src/ui/wizard.cpp
+#: src/ui/device_setup.cpp src/ui/home_overlay.cpp src/ui/launcher.cpp src/ui/wizard.cpp
 msgid "Cancel"
 msgstr "İptal"
 
@@ -2051,6 +2059,419 @@ msgstr "Başka bir bileşen kurulmadı."
 msgid "Something went wrong while installing."
 msgstr "Kurulum sırasında bir sorun oluştu."
 
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Infinite Health"
+msgstr "Sonsuz Can"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Full Intoner Gauge"
+msgstr "Sürekli Dolu Kan Göstergesi"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Infinite Items"
+msgstr "Sonsuz Item"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Frozen Time Limits"
+msgstr "Süre Sınırını Dondur"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Final Song Prompts"
+msgstr "Son şarkı ipuçları"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Final Song Auto-Play"
+msgstr "Son Şarkıyı Otomatik Oyna"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Your health stays full, Zero's or the dragon's. Enemies are hurt as usual."
+msgstr "Zero'nun ve ejderhanın canı daima dolu kalır. Düşmanlar normal şekilde hasar almaya devam eder."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "The Intoner gauge fills at the first blood and stays full, in Intoner mode too."
+msgstr "Kan Göstergesi ilk kan döküldüğünde dolar ve Intoner Modu sırasında bile dolu kalır."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Items are not used up, and upgrading a weapon keeps its materials (the gold is still paid)."
+msgstr "Eşyalar tükenmez ve silah geliştirirken malzemeler harcanmaz (altın ücreti yine de ödenir)."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "A mission's time limit does not count down."
+msgstr "Süre sınırı olan görevlerde kalan süre azalmaz."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Branch D's final song draws each note down to a line, on the note's own time. Any of the song's buttons still counts."
+msgstr "D dalının son şarkısında her nota çizgiye ulaştığında şarkıda kullanılan tuşlardan herhangi birine basın."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Branch D's final song presses every note for you, on its time."
+msgstr "D Branşı son şarkısında her ritim için gereken düğmeye otomatik basar."
+
+#: src/ui/home_overlay.cpp
+msgid "PS / Home / Esc: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "PS + × / Esc: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "PS + X / Esc: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Other"
+msgstr "Diğer"
+
+#: src/ui/home_overlay.cpp src/ui/settings_menu.cpp
+msgid "Keyboard"
+msgstr "Klavye"
+
+#: src/ui/home_overlay.cpp
+msgid "No controller"
+msgstr "Denetleyici yok"
+
+#: src/ui/home_overlay.cpp
+msgid "Battery"
+msgstr "Pil"
+
+#: src/ui/home_overlay.cpp
+msgid "On battery"
+msgstr "Pilde"
+
+#: src/ui/home_overlay.cpp
+msgid "Charging"
+msgstr "Şarj oluyor"
+
+#: src/ui/home_overlay.cpp
+msgid "Charged"
+msgstr "Dolu"
+
+#: src/ui/home_overlay.cpp
+msgid "Wired"
+msgstr "Kablolu"
+
+#: src/ui/home_overlay.cpp
+msgid "Battery unknown"
+msgstr "Pil bilinmiyor"
+
+#: src/ui/home_overlay.cpp
+msgid "Unknown"
+msgstr "Bilinmiyor"
+
+#: src/ui/home_overlay.cpp
+msgid "Left / Right: choose | A: confirm | B: cancel"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Left / Right: choose | B: confirm | A: cancel"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Left / Right: choose | X: confirm | O: cancel"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "A: remap | Y + Up: finish | B x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "B: remap | X + Up: finish | A x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: remap | Triangle + Up: finish | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Test the buttons | Y + Up: edit | B x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Test the buttons | X + Up: edit | A x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Test the buttons | Triangle + Up: edit | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press B again to leave the Gamepad category"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press A again to leave the Gamepad category"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press Circle again to leave the Gamepad category"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press B again to return to the tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press A again to return to the tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press Circle again to return to the tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "LB / RB: tabs | A: enter | B: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "L / R: tabs | B: enter | A: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "L1 / R1: tabs | X: enter | O: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: remap | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "A: select | B x2: tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "B: select | A x2: tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: select | O x2: tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Local time"
+msgstr "Yerel saat"
+
+#: src/ui/home_overlay.cpp
+msgid "Controller"
+msgstr "Denetleyici"
+
+#: src/ui/home_overlay.cpp
+msgid "Frame time"
+msgstr "Kare süresi"
+
+#: src/ui/home_overlay.cpp
+msgid "Worst frame"
+msgstr "En kötü kare"
+
+#: src/ui/home_overlay.cpp src/ui/settings_menu.cpp
+msgid "Renderer"
+msgstr "Grafik İşleyici"
+
+#: src/ui/home_overlay.cpp
+msgid "Upscaler"
+msgstr "Yükseltici"
+
+#: src/ui/home_overlay.cpp
+msgid "Port version"
+msgstr "Port sürümü"
+
+#: src/ui/home_overlay.cpp
+msgid "Game version"
+msgstr "Oyun sürümü"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Cheats"
+msgstr "Hileler"
+
+#: src/ui/home_overlay.cpp
+msgid "n/a"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "RAM"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "GB"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Disk"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "GPU"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "CPU"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on marks this session Casual."
+msgstr "Hemen uygulanır ve dod3.ini dosyasına kaydedilir. Herhangi bir hileyi açmak bu oturumu Casual yapar."
+
+#: src/ui/home_overlay.cpp
+msgid "Caching..."
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Custom lightbar on"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Normal"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Low HP"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Intoner"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Custom lightbar"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Blink in Intoner Mode"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Blink on low HP"
+msgstr ""
+
+#: src/ui/home_overlay.cpp src/ui/overlay.cpp
+msgid "OK"
+msgstr "Tamam"
+
+#: src/ui/home_overlay.cpp
+msgid "Apply"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Gamepad"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Chosen in settings"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Auto-detected"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Done editing"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Edit bindings"
+msgstr ""
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
+msgid "Auto"
+msgstr "Otomatik"
+
+#: src/ui/home_overlay.cpp
+msgid "Press a controller button. Esc cancels."
+msgstr ""
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Select a game button, then press its replacement. The two bindings swap."
+msgstr "Bir oyun düğmesi seçin ve yerine kullanacağınız düğmeye basın. İki düğmenin işlevleri yer değiştirir."
+
+#: src/ui/home_overlay.cpp
+msgid "Press buttons on the controller to test them."
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Ow! That hurts!"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "purrr"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Touchpad"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Empty"
+msgstr ""
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Reset Controller"
+msgstr "Kontrolcüyü Sıfırla"
+
+#: src/ui/home_overlay.cpp
+msgid "Resume / Close Overlay"
+msgstr "Sürdür / katmanı kapat"
+
+#: src/ui/home_overlay.cpp src/ui/settings_menu.cpp
+msgid "Performance Overlay"
+msgstr "Performans Göstergesi"
+
+#: src/ui/home_overlay.cpp
+msgctxt "perf"
+msgid "Full"
+msgstr "Tam"
+
+#: src/ui/home_overlay.cpp
+msgid "Close Photo Mode"
+msgstr "Fotoğraf kipini kapat"
+
+#: src/ui/home_overlay.cpp
+msgid "Open Photo Mode"
+msgstr "Fotoğraf kipini aç"
+
+#: src/ui/home_overlay.cpp
+msgid "Leave Freecam"
+msgstr "Serbest kameradan çık"
+
+#: src/ui/home_overlay.cpp
+msgid "Toggle Freecam"
+msgstr "Serbest kamera"
+
+#: src/ui/home_overlay.cpp
+msgid "Quit Game"
+msgstr "Oyundan çık"
+
+#: src/ui/home_overlay.cpp
+msgid "Status"
+msgstr "Durum"
+
+#: src/ui/home_overlay.cpp
+msgid "Achievements"
+msgstr "Başarımlar"
+
+#: src/ui/home_overlay.cpp
+msgid "Quick Actions"
+msgstr "Hızlı işlemler"
+
+#: src/ui/home_overlay.cpp
+msgid "Apply changes?"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Exit Gamepad editing?"
+msgstr ""
+
+#: src/ui/home_overlay.cpp src/ui/overlay.cpp
+msgid "Yes"
+msgstr "Evet"
+
+#: src/ui/home_overlay.cpp src/ui/overlay.cpp
+msgid "No"
+msgstr "Hayır"
+
 #: src/ui/launcher.cpp
 msgid "Display"
 msgstr "Ekran"
@@ -2066,10 +2487,6 @@ msgstr "Kontroller"
 #: src/ui/launcher.cpp
 msgid "System"
 msgstr "Sistem"
-
-#: src/ui/launcher.cpp
-msgid "Cheats"
-msgstr "Hileler"
 
 #: src/ui/launcher.cpp
 msgid "Experimental"
@@ -2099,10 +2516,6 @@ msgstr "Başlatıcı Dili"
 msgid "This launcher's and the setup's own text. Auto follows the system's language."
 msgstr "Başlatıcının ve kurulum aracının dilini belirler. Otomatik seçeneği sistem dilini kullanır."
 
-#: src/ui/launcher.cpp src/ui/settings_menu.cpp
-msgid "Auto"
-msgstr "Otomatik"
-
 #: src/ui/launcher.cpp
 msgid "Trophy Pop-ups"
 msgstr "Başarım Bildirimleri"
@@ -2128,60 +2541,36 @@ msgid "Open this at start. Hold Shift (Option on a Mac) to open it anyway."
 msgstr "Oyun açıldığında başlatıcıyı gösterir. Kapalıyken de Shift (Mac'te Option) tuşunu basılı tutarak başlatıcıyı açabilirsiniz."
 
 #: src/ui/launcher.cpp
-msgid "Infinite Health"
-msgstr "Sonsuz Can"
-
-#: src/ui/launcher.cpp
-msgid "Your health stays full, Zero's or the dragon's. Enemies are hurt as usual."
-msgstr "Zero'nun ve ejderhanın canı daima dolu kalır. Düşmanlar normal şekilde hasar almaya devam eder."
-
-#: src/ui/launcher.cpp
-msgid "Full Intoner Gauge"
-msgstr "Sürekli Dolu Kan Göstergesi"
-
-#: src/ui/launcher.cpp
-msgid "The Intoner gauge fills at the first blood and stays full, in Intoner mode too."
-msgstr "Kan Göstergesi ilk kan döküldüğünde dolar ve Intoner Modu sırasında bile dolu kalır."
-
-#: src/ui/launcher.cpp
-msgid "Infinite Items"
-msgstr "Sonsuz Item"
-
-#: src/ui/launcher.cpp
-msgid "Items are not used up, and upgrading a weapon keeps its materials (the gold is still paid)."
-msgstr "Eşyalar tükenmez ve silah geliştirirken malzemeler harcanmaz (altın ücreti yine de ödenir)."
-
-#: src/ui/launcher.cpp
-msgid "Frozen Time Limits"
-msgstr "Süre Sınırını Dondur"
-
-#: src/ui/launcher.cpp
-msgid "A mission's time limit does not count down."
-msgstr "Süre sınırı olan görevlerde kalan süre azalmaz."
-
-#: src/ui/launcher.cpp
-msgid "Final Song Prompts"
-msgstr "Son şarkı ipuçları"
-
-#: src/ui/launcher.cpp
-msgid "Branch D's final song draws each note down to a line, on the note's own time. Any of the song's buttons still counts."
-msgstr "D dalının son şarkısında her nota çizgiye ulaştığında şarkıda kullanılan tuşlardan herhangi birine basın."
-
-#: src/ui/launcher.cpp
-msgid "Final Song Auto-Play"
-msgstr "Son Şarkıyı Otomatik Oyna"
-
-#: src/ui/launcher.cpp
-msgid "Branch D's final song presses every note for you, on its time."
-msgstr "D Branşı son şarkısında her ritim için gereken düğmeye otomatik basar."
-
-#: src/ui/launcher.cpp
 msgid "Check for Updates"
 msgstr "Güncellemeleri Denetle"
 
 #: src/ui/launcher.cpp
 msgid "Ask GitHub for a newer release when this opens; Update, at the bottom, installs it."
 msgstr "Başlatıcı açıldığında GitHub'da yeni bir sürüm olup olmadığını denetler. Altta çıkan Güncelle düğmesi yeni sürümü kurar."
+
+#: src/ui/launcher.cpp
+msgid "Overlay"
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "How the Home overlay opens. Auto uses PS + × while Steam is running, and the PS button otherwise."
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "How the Home overlay opens. Auto uses PS + X while Steam is running, and the PS button otherwise."
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "Disabled"
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "PS + ×"
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "PS + X"
+msgstr ""
 
 #: src/ui/launcher.cpp
 msgid "6 GB / Low RAM Mode"
@@ -2560,6 +2949,14 @@ msgid "Russian translation (off)"
 msgstr "Rusça çeviri (devre dışı)"
 
 #: src/ui/launcher.cpp
+msgid "Brazilian Portuguese translation"
+msgstr "Brezilya Portekizcesi çevirisi"
+
+#: src/ui/launcher.cpp
+msgid "Brazilian Portuguese translation (off)"
+msgstr "Brezilya Portekizcesi çevirisi (kapalı)"
+
+#: src/ui/launcher.cpp
 msgid "Turkish translation"
 msgstr "Türkçe çeviri"
 
@@ -2891,14 +3288,6 @@ msgid "Press a controller button. Esc or right-click cancels."
 msgstr "Kontrolcüde bir düğmeye basın. İptal etmek için Esc tuşuna basın veya sağ tıklayın."
 
 #: src/ui/launcher.cpp
-msgid "Select a game button, then press its replacement. The two bindings swap."
-msgstr "Bir oyun düğmesi seçin ve yerine kullanacağınız düğmeye basın. İki düğmenin işlevleri yer değiştirir."
-
-#: src/ui/launcher.cpp
-msgid "Reset Controller"
-msgstr "Kontrolcüyü Sıfırla"
-
-#: src/ui/launcher.cpp
 msgid "System driver"
 msgstr "Sistem sürücüsü"
 
@@ -3011,7 +3400,7 @@ msgctxt "heading"
 msgid "Update"
 msgstr "Güncelleme"
 
-#: src/ui/launcher.cpp
+#: src/ui/launcher.cpp src/ui/wizard.cpp
 msgid "Fan-made additions, installed beside your own game files."
 msgstr "Kendi oyun dosyalarınızın yanında kurulan hayran yapımı ek içerikler."
 
@@ -3064,18 +3453,6 @@ msgstr[1] "{1} dosya denetleniyor"
 #: src/ui/overlay.cpp
 msgid "Answered for you: {1}"
 msgstr "Sizin yerinize verilen yanıt: {1}"
-
-#: src/ui/overlay.cpp
-msgid "No"
-msgstr "Hayır"
-
-#: src/ui/overlay.cpp
-msgid "Yes"
-msgstr "Evet"
-
-#: src/ui/overlay.cpp
-msgid "OK"
-msgstr "Tamam"
 
 #: src/ui/overlay.cpp
 msgid "NOW"
@@ -3348,10 +3725,6 @@ msgstr "CNN (E)"
 msgctxt "in-game"
 msgid "CNN (E)"
 msgstr "CNN (E)"
-
-#: src/ui/settings_menu.cpp
-msgid "Performance Overlay"
-msgstr "Performans Göstergesi"
 
 #: src/ui/settings_menu.cpp
 msgctxt "in-game"
@@ -3746,10 +4119,6 @@ msgid "The buttons the game shows. Auto follows the pad you hold."
 msgstr "Oyunda gösterilen düğme simgeleri. Otomatik, bağlı kola göre ayar."
 
 #: src/ui/settings_menu.cpp
-msgid "Keyboard"
-msgstr "Klavye"
-
-#: src/ui/settings_menu.cpp
 msgctxt "in-game"
 msgid "Keyboard"
 msgstr "Klavye"
@@ -3771,10 +4140,6 @@ msgstr "Fare hareketlerinin kamerayı ne kadar döndüreceğini belirler."
 msgctxt "in-game"
 msgid "How far the mouse turns the camera."
 msgstr "Fare hareketlerinin kamerayı ne kadar döndüreceğini belirler."
-
-#: src/ui/settings_menu.cpp
-msgid "Renderer"
-msgstr "Grafik İşleyici"
 
 #: src/ui/settings_menu.cpp
 msgctxt "in-game"
@@ -4466,6 +4831,14 @@ msgid "Story, mission text and menus"
 msgstr "Hikâye, görev metinleri ve menüler"
 
 #: src/ui/setup_shared.cpp
+msgid "Brazilian Portuguese Translation"
+msgstr "Brezilya Portekizcesi çevirisi"
+
+#: src/ui/setup_shared.cpp
+msgid "Use Add Files to install the Brazilian Portuguese translation archive (.zip)."
+msgstr "Brezilya Portekizcesi çeviri arşivini (.zip) yüklemek için Dosya Ekle seçeneğini kullanın."
+
+#: src/ui/setup_shared.cpp
 msgid "Canzah and Slow · prototype 0.707"
 msgstr "Canzah and Slow · prototype 0.707"
 
@@ -4670,10 +5043,6 @@ msgstr "Güncelleme paketi, UP0082-BLUS31197_00-DOD3PATCH0000000 (.pkg)."
 #: src/ui/wizard.cpp
 msgid "The DLC packages (.pkg) you own. No licence files are needed."
 msgstr "DLC paketleri (.pkg). Lisans dosyalarına gerek yok."
-
-#: src/ui/wizard.cpp
-msgid "Fan-made additions: the Spanish, Russian or Turkish translation, the DLC Undub, any other mod package."
-msgstr "Hayranların hazırladığı ek içerikler: İspanyolca, Rusça veya Türkçe çeviri, DLC Undub ve diğer mod paketleri."
 
 #: src/ui/wizard.cpp
 msgid "Keys"
@@ -5111,3 +5480,23 @@ msgstr "Uyarlama ve kurulu oyununuz, PlayStation 5 için tek bir klasörde."
 #~ msgstr "Konsol seçeneği, analog çubukla kamera dönüş hızını FPS'ten bağımsız tutar."
 #~ msgid "Auto (80 ms)"
 #~ msgstr "Otomatik (80 ms)"
+#~ msgid "PS / Home opens and closes this overlay"
+#~ msgstr "PS / Home bu katmanı açar ve kapatır"
+#~ msgid "Game button"
+#~ msgstr "Oyun düğmesi"
+#~ msgid "Controller button"
+#~ msgstr "Denetleyici düğmesi"
+#~ msgid "L1 / R1: switch tabs"
+#~ msgstr "L1 / R1: sekmeleri değiştir"
+#~ msgid "Active controller"
+#~ msgstr "Etkin denetleyici"
+#~ msgid "Press a controller button. Esc or Circle cancels."
+#~ msgstr "Bir denetleyici düğmesine basın. Esc veya Circle iptal eder."
+#~ msgid "Bindings"
+#~ msgstr "Atamalar"
+#~ msgid "PS / Home / Circle: close"
+#~ msgstr "PS / Home / Circle: kapat"
+#~ msgid "L1 / R1, Q / E: switch tabs"
+#~ msgstr "L1 / R1, Q / E: sekmeleri değiştir"
+#~ msgid "Fan-made additions: the Spanish, Russian or Turkish translation, the DLC Undub, any other mod package."
+#~ msgstr "Hayranların hazırladığı ek içerikler: İspanyolca, Rusça veya Türkçe çeviri, DLC Undub ve diğer mod paketleri."

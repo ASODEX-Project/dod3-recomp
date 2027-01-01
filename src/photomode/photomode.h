@@ -36,6 +36,8 @@ bool dod3_photomode_panel_shown();
  * closed. */
 bool dod3_photomode_available();
 void dod3_photomode_start_from_menu();
+/* The Home overlay: start or leave the photo mode at the next tick. */
+void dod3_photomode_request(bool on);
 
 /* The post-processing and framing settings (the panel's; applied as the
  * engine makes each frame's post-process proxies, src/patches/sysset.cpp). */

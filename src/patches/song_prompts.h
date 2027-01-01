@@ -16,6 +16,8 @@ struct Dod3SongPromptView {
 
 /* DOD3_SONG_PROMPTS=1 enables the lane. */
 bool dod3_song_prompts_enabled();
+/* Live toggle from the Home overlay. */
+void dod3_song_prompts_set(bool on);
 
 /* The note judge, on the guest's thread: `song_time` is f2. */
 void dod3_song_prompts_note(uint32_t note, float song_time);

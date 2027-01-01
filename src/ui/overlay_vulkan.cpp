@@ -59,7 +59,7 @@ namespace {
 
 /* ImGui's descriptor pool: the font atlas (two while it grows) and the
  * trophies' icons (overlay.cpp keeps at most 48) */
-constexpr uint32_t kDescriptors = 64;
+constexpr uint32_t kDescriptors = 128;
 
 struct Backend {
     bool tried = false, ok = false;

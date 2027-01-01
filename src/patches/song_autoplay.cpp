@@ -33,13 +33,11 @@
 #include <string.h>
 
 #ifdef DOD3_FN_SONG_JUDGE
+bool dod3_song_autoplay_enabled();
+
 static bool autoplay_on()
 {
-    static const bool on = [] {
-        const char* e = getenv("DOD3_SONG_AUTOPLAY");
-        return e && atoi(e) == 1;
-    }();
-    return on;
+    return dod3_song_autoplay_enabled();
 }
 
 namespace {
@@ -116,7 +114,7 @@ void dod3_song_autoplay_install()
 #ifdef DOD3_FN_SONG_JUDGE
     const bool play = autoplay_on();
     const bool prompts = dod3_song_prompts_enabled();
-    if (!play && !prompts) return;
+    /* always wrap: the Home overlay can turn prompts or auto-play on mid-run */
     ppu_register_function(DOD3_A_SONG_JUDGE, hook_song_judge);
     if (play) fprintf(stderr, "[song] auto-play: branch D's final song presses every note on its time\n");
     if (prompts) fprintf(stderr, "[song] prompts: each note slides to a line on its time\n");

@@ -55,9 +55,9 @@ extern "C" void ps3_load_prx_modules(void)
     dod3_register_spurs_queue();
     ps3_hle_register_ctx(ps3_compute_nid("cellFsGetFreeSize"), "cellFsGetFreeSize", fs_get_free_size);
     /* The free camera reads the pad after the toolkit and, while it flies,
-     * holds the game's copy neutral (src/input/freecam.cpp). */
-    if (dod3_freecam_enabled())
-        ps3_hle_register_ctx(ps3_compute_nid("cellPadGetData"), "cellPadGetData", dod3_freecam_pad_hle);
+     * holds the game's copy neutral (src/input/freecam.cpp). The Home overlay
+     * uses the same read to keep the pad from the game while it is open. */
+    ps3_hle_register_ctx(ps3_compute_nid("cellPadGetData"), "cellPadGetData", dod3_freecam_pad_hle);
     /* RecompLauncher's achievements hear the save's load (only when it
      * started the game: kernel/achievements.cpp). */
     dod3_achievements_hle();

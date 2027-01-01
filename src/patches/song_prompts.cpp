@@ -41,12 +41,16 @@ float g_lead = 2.4f;
 uint64_t g_last_us;
 std::atomic<uint64_t> g_seen_us{ 0 };   /* so the overlay can skip the lock until a note is judged */
 
+std::atomic<int> g_enabled{ -1 };
+
 int enabled_cached()
 {
-    static const bool on = [] {
+    int on = g_enabled.load(std::memory_order_relaxed);
+    if (on < 0) {
         const char* e = getenv("DOD3_SONG_PROMPTS");
-        return e && strcmp(e, "1") == 0;
-    }();
+        on = e && strcmp(e, "1") == 0;
+        g_enabled.store(on, std::memory_order_relaxed);
+    }
     return on;
 }
 
@@ -82,6 +86,11 @@ float mem_rf(uint32_t ea)
 bool dod3_song_prompts_enabled()
 {
     return enabled_cached() != 0;
+}
+
+void dod3_song_prompts_set(bool on)
+{
+    g_enabled.store(on ? 1 : 0, std::memory_order_relaxed);
 }
 
 void dod3_song_prompts_note(uint32_t note, float song)

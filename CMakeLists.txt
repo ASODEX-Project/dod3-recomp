@@ -1,13 +1,13 @@
 cmake_minimum_required(VERSION 3.20)
 project(dod3
-    VERSION 0.8.11
+    VERSION 0.8.12
     LANGUAGES C CXX
     DESCRIPTION "Drakengard 3 (PS3) recompiled for Windows, macOS and Linux"
 )
 # The port's own version, apart from the game's (the 1.01 update): the
 # numbers above go into the Windows version block, and this label is what
 # people see -- the installer, the log's first line, the release name.
-set(DOD3_VERSION_LABEL "0.8.11 alpha")
+set(DOD3_VERSION_LABEL "0.8.12 alpha")
 if(APPLE)
     enable_language(OBJCXX)   # src/os/macos/setup_mac.mm
 endif()
@@ -811,13 +811,15 @@ set(PORT_UI_SOURCES                  # the in-game settings pages
     src/ui/overlay.cpp               # the in-game layer (ImGui over the frames, every renderer): the trophy pop-ups
     src/ui/overlay_vulkan.cpp        # ... over the Vulkan engine (Windows' RSX_BACKEND=vulkan, Linux, Android, the consoles)
     src/ui/photomode_ui.cpp          # ... and the photo mode's panel (mouse or pad)
+    src/ui/home_overlay.cpp          # ... and the Home overlay (PS / Guide, Home)
     src/ui/ini.cpp)                  # dod3.ini, edited in place (the pages' and the launcher's)
-set_property(SOURCE src/ui/overlay.cpp src/ui/overlay_vulkan.cpp src/ui/photomode_ui.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
-             "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
+set_property(SOURCE src/ui/overlay.cpp src/ui/overlay_vulkan.cpp src/ui/photomode_ui.cpp src/ui/home_overlay.cpp
+             APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui")
 set_property(SOURCE src/ui/overlay_vulkan.cpp APPEND PROPERTY COMPILE_DEFINITIONS IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
 # the trophies (trophy_pack.h, trophy_host.h): only for the
 # files that read them, so the lifted code's command lines stay as they are
-set_property(SOURCE src/ui/overlay.cpp src/ui/launcher.cpp src/ui/trophies.cpp src/kernel/achievements.cpp
+set_property(SOURCE src/ui/overlay.cpp src/ui/launcher.cpp src/ui/trophies.cpp src/ui/home_overlay.cpp
+                    src/kernel/achievements.cpp
              APPEND PROPERTY INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/network")
 # the game's message dialogs (msgdialog_host.h), which the in-game layer draws
 set_property(SOURCE src/ui/overlay.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/system")
@@ -1102,6 +1104,73 @@ file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/gen/cursor_data.h"
      CONTENT "/* Generated from src/res/cursor.png by CMakeLists.txt. */\nstatic const unsigned char kCursorPng[] = {${_bytes}};\n"
      @ONLY)
 
+# The Home overlay's controller pictures, embedded so the Gamepad tab still
+# draws them when dod3.exe is moved away from its folder.
+set(_pad_h "/* Generated from src/res/{DS3,DS4,Dualsense,Xbox,Nintendo} by CMakeLists.txt. */\n")
+set(_pad_front
+    ps5 Dualsense/pad_ps5.png
+    ps4 DS4/pad_ps4.png
+    ps3 DS3/pad_ps3.png
+    xbox Xbox/pad_xbox.png
+    switch Nintendo/pad_switch.png)
+set(_pad_top
+    ps5 Dualsense/pad_ps5_top.png
+    ps4 DS4/pad_ps4_top.png
+    ps3 DS3/pad_ps3_top.png
+    xbox Xbox/pad_xbox_top.png
+    switch Nintendo/pad_switch_top.png)
+set(_pad_face
+    ps5 Dualsense/pad_ps5_Triangle_Square_Circle_Cross.png
+    ps4 DS4/pad_ps4_Triangle_Square_Circle_Cross.png
+    ps3 DS3/pad_ps3_Triangle_Square_Circle_Cross.png
+    xbox Xbox/pad_xbox_Y_X_A_B.png
+    switch Nintendo/pad_switch_X_Y_B_A.png)
+set(_pad_bumper
+    ps5 Dualsense/pad_ps5_L1_R1_pad.png
+    ps4 DS4/pad_ps4_L1_R1_pad.png
+    ps3 DS3/pad_ps3_L1_R1_pad.png
+    xbox Xbox/pad_xbox_LB_RB_pad.png
+    switch Nintendo/pad_switch_L_R_pad.png)
+# DS4 has no pad_ps4_touchpad.png; pad_ps4_top_touchpad.png is the front
+# touchpad layer and matches pad_ps4.png.
+set(_pad_touch
+    ps4 DS4/pad_ps4_top_touchpad.png
+    ps5 Dualsense/pad_ps5_touchpad.png)
+set(_pad_led
+    ps4 DS4/pad_ps4_top_touchpad_led.png
+    ps5 Dualsense/pad_ps5_led.png)
+set(_pad_led_top
+    ps4 DS4/pad_ps4_top_led.png
+    ps5 Dualsense/pad_ps5_led_top.png)
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/gen")
+set(_pad_tmp "${CMAKE_BINARY_DIR}/gen/pad_sprites.h.tmp")
+file(WRITE "${_pad_tmp}" "/* Generated from src/res/{DS3,DS4,Dualsense,Xbox,Nintendo} by CMakeLists.txt. */\n")
+macro(_dod3_embed_pads _list _suffix)
+    set(_i 0)
+    list(LENGTH ${_list} _n)
+    while(_i LESS _n)
+        list(GET ${_list} ${_i} _id)
+        math(EXPR _j "${_i}+1")
+        list(GET ${_list} ${_j} _rel)
+        set(_png "${CMAKE_CURRENT_SOURCE_DIR}/src/res/${_rel}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_png}")
+        file(READ "${_png}" _hex HEX)
+        string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _bytes "${_hex}")
+        file(APPEND "${_pad_tmp}" "static const unsigned char kPadPng_${_id}${_suffix}[] = {${_bytes}};\n")
+        unset(_hex)
+        unset(_bytes)
+        math(EXPR _i "${_i}+2")
+    endwhile()
+endmacro()
+_dod3_embed_pads(_pad_front "")
+_dod3_embed_pads(_pad_top "_top")
+_dod3_embed_pads(_pad_face "_face")
+_dod3_embed_pads(_pad_bumper "_bumper")
+_dod3_embed_pads(_pad_touch "_touch")
+_dod3_embed_pads(_pad_led "_led")
+_dod3_embed_pads(_pad_led_top "_led_top")
+file(COPY_FILE "${_pad_tmp}" "${CMAKE_BINARY_DIR}/gen/pad_sprites.h" ONLY_IF_DIFFERENT)
+
 # app.rc carries the icon and the version block, and needs a resource
 # compiler. Listing it as a source on a host that has none is not a link
 # error, it is a "no rule to make" for a file nothing can consume.
@@ -1204,6 +1273,8 @@ if(DOD3_LINUX)
     message(STATUS "SDL3: ${SDL3_VERSION} (${_dod3_sdl3}, ${SDL3_DIR})")
     find_package(Threads REQUIRED)
     target_link_libraries(${PROJECT_NAME} PRIVATE ${_dod3_sdl3} Threads::Threads ${CMAKE_DL_LIBS})
+    set_property(SOURCE src/ui/home_overlay.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
+                 "$<TARGET_PROPERTY:${_dod3_sdl3},INTERFACE_INCLUDE_DIRECTORIES>")
     if(ANDROID)
         # log/android: __android_log_print; dod3_adrenotools (above): the
         # custom GPU driver's loader, linked but with no compile flags.
@@ -1222,6 +1293,18 @@ endif()
 # Windows: SDL3.dll beside dod3.exe (the runtime reads the controllers
 # through it). vcpkg's toolchain file copies the libraries a program needs by
 # itself; this covers an SDL3 found any other way (SDL's own package).
+if(WIN32 OR APPLE)
+    find_package(SDL3 CONFIG QUIET)
+    if(SDL3_FOUND)
+        if(TARGET SDL3::SDL3)
+            target_link_libraries(${PROJECT_NAME} PRIVATE SDL3::SDL3)
+        elseif(TARGET SDL3::SDL3-shared)
+            target_link_libraries(${PROJECT_NAME} PRIVATE SDL3::SDL3-shared)
+        endif()
+        set_property(SOURCE src/ui/home_overlay.cpp APPEND PROPERTY INCLUDE_DIRECTORIES
+                     "$<TARGET_PROPERTY:SDL3::SDL3,INTERFACE_INCLUDE_DIRECTORIES>")
+    endif()
+endif()
 if(WIN32)
     find_package(SDL3 CONFIG QUIET)
     if(TARGET SDL3::SDL3-shared)
@@ -1256,6 +1339,19 @@ if(NOT APPLE AND NOT DOD3_HOST_CONSOLE)
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/res/photomode_logo.png"
                 "$<TARGET_FILE_DIR:${PROJECT_NAME}>/photomode_logo.png"
         VERBATIM)
+    foreach(_rel
+            Dualsense/pad_ps5.png Dualsense/pad_ps5_top.png
+            DS4/pad_ps4.png DS4/pad_ps4_top.png
+            DS3/pad_ps3.png DS3/pad_ps3_top.png
+            Xbox/pad_xbox.png Xbox/pad_xbox_top.png
+            Nintendo/pad_switch.png Nintendo/pad_switch_top.png)
+        get_filename_component(_name "${_rel}" NAME)
+        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${CMAKE_CURRENT_SOURCE_DIR}/src/res/${_rel}"
+                    "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${_name}"
+            VERBATIM)
+    endforeach()
 endif()
 
 # The runtime is C++, and on Apple also Objective-C. Letting CMake infer the
@@ -1273,6 +1369,9 @@ if(WIN32)
         user32
         gdi32
         winmm
+        ole32
+        oleaut32
+        wbemuuid
     )
     # dxgi.dll and d3d12.dll load on the first call, not at process start. A
     # Vulkan run then maps Windows' dxgi.dll by its path (src/os/win32/dxgi_pin.h)

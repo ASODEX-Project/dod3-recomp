@@ -21,3 +21,6 @@ void dod3_achievements_trophy(int id, bool preview);
 /* The launcher shows its own pop-up for the trophies in its list: the
  * game's own is left out then. */
 bool dod3_achievements_quiet();
+
+/* A cheat was turned on while the game runs: this session counts as Casual. */
+void dod3_achievements_casual_cheats();

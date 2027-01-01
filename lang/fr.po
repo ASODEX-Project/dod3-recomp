@@ -168,6 +168,14 @@ msgid "Spanish translation: the Japanese voices' movies"
 msgstr "Traduction espagnole : vidéos des voix japonaises"
 
 #: src/install/install.cpp
+msgid "Brazilian Portuguese translation: the game"
+msgstr "Traduction en portugais du Brésil: jeu"
+
+#: src/install/install.cpp
+msgid "Brazilian Portuguese translation: the DLC"
+msgstr "Traduction en portugais du Brésil: DLC"
+
+#: src/install/install.cpp
 msgid "Turkish translation: the game"
 msgstr "Traduction turque : le jeu"
 
@@ -1033,7 +1041,7 @@ msgstr "SENS. CAMÉRA TACTILE"
 msgid "RESOLUTION"
 msgstr "RÉSOLUTION"
 
-#: src/os/android/touchpad/touchpad.c
+#: src/os/android/touchpad/touchpad.c src/ui/home_overlay.cpp
 msgid "FPS"
 msgstr "IPS"
 
@@ -1448,7 +1456,7 @@ msgctxt "in-game"
 msgid "How sharp shadows are, and how many objects cast one."
 msgstr "La netteté des ombres, et combien d'objets en projettent."
 
-#: src/patches/sysset.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
+#: src/patches/sysset.cpp src/ui/home_overlay.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
 msgid "Off"
 msgstr "Non"
 
@@ -1529,7 +1537,7 @@ msgctxt "in-game"
 msgid "Marks such as blood on the ground and walls. From the next area."
 msgstr "Marques comme le sang au sol et sur les murs. À la prochaine zone."
 
-#: src/patches/sysset.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
+#: src/patches/sysset.cpp src/ui/home_overlay.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
 msgid "On"
 msgstr "Oui"
 
@@ -1891,7 +1899,7 @@ msgstr "Paquet"
 msgid "The file picker could not be opened"
 msgstr "Le sélecteur de fichiers n'a pas pu être ouvert"
 
-#: src/ui/device_setup.cpp src/ui/launcher.cpp src/ui/wizard.cpp
+#: src/ui/device_setup.cpp src/ui/home_overlay.cpp src/ui/launcher.cpp src/ui/wizard.cpp
 msgid "Cancel"
 msgstr "Annuler"
 
@@ -2051,6 +2059,419 @@ msgstr "Rien d'autre n'a été installé."
 msgid "Something went wrong while installing."
 msgstr "Un problème est survenu pendant l'installation."
 
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Infinite Health"
+msgstr "Santé infinie"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Full Intoner Gauge"
+msgstr "Jauge d'Invocatrice pleine"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Infinite Items"
+msgstr "Objets infinis"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Frozen Time Limits"
+msgstr "Temps limite figé"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Final Song Prompts"
+msgstr "Repères de la chanson finale"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Final Song Auto-Play"
+msgstr "Chant final automatique"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Your health stays full, Zero's or the dragon's. Enemies are hurt as usual."
+msgstr "Votre santé reste au maximum, pour Zero comme pour le dragon. Les ennemis subissent les dégâts habituels."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "The Intoner gauge fills at the first blood and stays full, in Intoner mode too."
+msgstr "La jauge d'Invocatrice se remplit dès le premier sang versé et reste pleine, même en mode Invocatrice."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Items are not used up, and upgrading a weapon keeps its materials (the gold is still paid)."
+msgstr "Les objets ne sont pas consommés, et l'amélioration d'une arme conserve ses matériaux (l'or est quand même payé)."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "A mission's time limit does not count down."
+msgstr "Le temps limite d'une mission ne s'écoule pas."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Branch D's final song draws each note down to a line, on the note's own time. Any of the song's buttons still counts."
+msgstr "Dans la chanson finale de la branche D, appuyez quand chaque note atteint la ligne. Toutes les touches de la chanson fonctionnent."
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Branch D's final song presses every note for you, on its time."
+msgstr "Le chant final de la branche D joue chaque note à votre place, au bon moment."
+
+#: src/ui/home_overlay.cpp
+msgid "PS / Home / Esc: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "PS + × / Esc: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "PS + X / Esc: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Other"
+msgstr "Autre"
+
+#: src/ui/home_overlay.cpp src/ui/settings_menu.cpp
+msgid "Keyboard"
+msgstr "Clavier"
+
+#: src/ui/home_overlay.cpp
+msgid "No controller"
+msgstr "Aucune manette"
+
+#: src/ui/home_overlay.cpp
+msgid "Battery"
+msgstr "Batterie"
+
+#: src/ui/home_overlay.cpp
+msgid "On battery"
+msgstr "Sur batterie"
+
+#: src/ui/home_overlay.cpp
+msgid "Charging"
+msgstr "En charge"
+
+#: src/ui/home_overlay.cpp
+msgid "Charged"
+msgstr "Chargée"
+
+#: src/ui/home_overlay.cpp
+msgid "Wired"
+msgstr "Filaire"
+
+#: src/ui/home_overlay.cpp
+msgid "Battery unknown"
+msgstr "Batterie inconnue"
+
+#: src/ui/home_overlay.cpp
+msgid "Unknown"
+msgstr "Inconnu"
+
+#: src/ui/home_overlay.cpp
+msgid "Left / Right: choose | A: confirm | B: cancel"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Left / Right: choose | B: confirm | A: cancel"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Left / Right: choose | X: confirm | O: cancel"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "A: remap | Y + Up: finish | B x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "B: remap | X + Up: finish | A x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: remap | Triangle + Up: finish | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Test the buttons | Y + Up: edit | B x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Test the buttons | X + Up: edit | A x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Test the buttons | Triangle + Up: edit | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press B again to leave the Gamepad category"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press A again to leave the Gamepad category"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press Circle again to leave the Gamepad category"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press B again to return to the tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press A again to return to the tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Press Circle again to return to the tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "LB / RB: tabs | A: enter | B: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "L / R: tabs | B: enter | A: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "L1 / R1: tabs | X: enter | O: close"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: remap | O x2: exit"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "A: select | B x2: tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "B: select | A x2: tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "X: select | O x2: tabs"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Local time"
+msgstr "Heure locale"
+
+#: src/ui/home_overlay.cpp
+msgid "Controller"
+msgstr "Manette"
+
+#: src/ui/home_overlay.cpp
+msgid "Frame time"
+msgstr "Temps d'image"
+
+#: src/ui/home_overlay.cpp
+msgid "Worst frame"
+msgstr "Pire image"
+
+#: src/ui/home_overlay.cpp src/ui/settings_menu.cpp
+msgid "Renderer"
+msgstr "Moteur de rendu"
+
+#: src/ui/home_overlay.cpp
+msgid "Upscaler"
+msgstr "Mise à l'échelle"
+
+#: src/ui/home_overlay.cpp
+msgid "Port version"
+msgstr "Version du port"
+
+#: src/ui/home_overlay.cpp
+msgid "Game version"
+msgstr "Version du jeu"
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Cheats"
+msgstr "Triche"
+
+#: src/ui/home_overlay.cpp
+msgid "n/a"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "RAM"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "GB"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Disk"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "GPU"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "CPU"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "These apply immediately and are saved to dod3.ini. Turning any cheat on marks this session Casual."
+msgstr "Elles s'appliquent tout de suite et sont enregistrées dans dod3.ini. Activer une triche marque cette session Casual."
+
+#: src/ui/home_overlay.cpp
+msgid "Caching..."
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Custom lightbar on"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Normal"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Low HP"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Intoner"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Custom lightbar"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Blink in Intoner Mode"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Blink on low HP"
+msgstr ""
+
+#: src/ui/home_overlay.cpp src/ui/overlay.cpp
+msgid "OK"
+msgstr "OK"
+
+#: src/ui/home_overlay.cpp
+msgid "Apply"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Gamepad"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Chosen in settings"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Auto-detected"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Done editing"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Edit bindings"
+msgstr ""
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp src/ui/settings_menu.cpp
+msgid "Auto"
+msgstr "Auto"
+
+#: src/ui/home_overlay.cpp
+msgid "Press a controller button. Esc cancels."
+msgstr ""
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Select a game button, then press its replacement. The two bindings swap."
+msgstr "Sélectionnez une touche du jeu puis appuyez sur celle qui la remplacera. Les deux commandes seront échangées."
+
+#: src/ui/home_overlay.cpp
+msgid "Press buttons on the controller to test them."
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Ow! That hurts!"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "purrr"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Touchpad"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Empty"
+msgstr ""
+
+#: src/ui/home_overlay.cpp src/ui/launcher.cpp
+msgid "Reset Controller"
+msgstr "Réinitialiser la manette"
+
+#: src/ui/home_overlay.cpp
+msgid "Resume / Close Overlay"
+msgstr "Reprendre / fermer l'overlay"
+
+#: src/ui/home_overlay.cpp src/ui/settings_menu.cpp
+msgid "Performance Overlay"
+msgstr "Indicateur de performances"
+
+#: src/ui/home_overlay.cpp
+msgctxt "perf"
+msgid "Full"
+msgstr "Complet"
+
+#: src/ui/home_overlay.cpp
+msgid "Close Photo Mode"
+msgstr "Fermer le mode photo"
+
+#: src/ui/home_overlay.cpp
+msgid "Open Photo Mode"
+msgstr "Ouvrir le mode photo"
+
+#: src/ui/home_overlay.cpp
+msgid "Leave Freecam"
+msgstr "Quitter la caméra libre"
+
+#: src/ui/home_overlay.cpp
+msgid "Toggle Freecam"
+msgstr "Caméra libre"
+
+#: src/ui/home_overlay.cpp
+msgid "Quit Game"
+msgstr "Quitter le jeu"
+
+#: src/ui/home_overlay.cpp
+msgid "Status"
+msgstr "État"
+
+#: src/ui/home_overlay.cpp
+msgid "Achievements"
+msgstr "Succès"
+
+#: src/ui/home_overlay.cpp
+msgid "Quick Actions"
+msgstr "Actions rapides"
+
+#: src/ui/home_overlay.cpp
+msgid "Apply changes?"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Exit Gamepad editing?"
+msgstr ""
+
+#: src/ui/home_overlay.cpp src/ui/overlay.cpp
+msgid "Yes"
+msgstr "Oui"
+
+#: src/ui/home_overlay.cpp src/ui/overlay.cpp
+msgid "No"
+msgstr "Non"
+
 #: src/ui/launcher.cpp
 msgid "Display"
 msgstr "Affichage"
@@ -2066,10 +2487,6 @@ msgstr "Commandes"
 #: src/ui/launcher.cpp
 msgid "System"
 msgstr "Système"
-
-#: src/ui/launcher.cpp
-msgid "Cheats"
-msgstr "Triche"
 
 #: src/ui/launcher.cpp
 msgid "Experimental"
@@ -2099,10 +2516,6 @@ msgstr "Langue du lanceur"
 msgid "This launcher's and the setup's own text. Auto follows the system's language."
 msgstr "Les textes de ce lanceur et de l'installateur. Auto suit la langue du système."
 
-#: src/ui/launcher.cpp src/ui/settings_menu.cpp
-msgid "Auto"
-msgstr "Auto"
-
 #: src/ui/launcher.cpp
 msgid "Trophy Pop-ups"
 msgstr "Notifications de trophées"
@@ -2128,60 +2541,36 @@ msgid "Open this at start. Hold Shift (Option on a Mac) to open it anyway."
 msgstr "Ouvre ce lanceur au démarrage. Maintenez Maj (Option sur Mac) pour l'ouvrir quand même."
 
 #: src/ui/launcher.cpp
-msgid "Infinite Health"
-msgstr "Santé infinie"
-
-#: src/ui/launcher.cpp
-msgid "Your health stays full, Zero's or the dragon's. Enemies are hurt as usual."
-msgstr "Votre santé reste au maximum, pour Zero comme pour le dragon. Les ennemis subissent les dégâts habituels."
-
-#: src/ui/launcher.cpp
-msgid "Full Intoner Gauge"
-msgstr "Jauge d'Invocatrice pleine"
-
-#: src/ui/launcher.cpp
-msgid "The Intoner gauge fills at the first blood and stays full, in Intoner mode too."
-msgstr "La jauge d'Invocatrice se remplit dès le premier sang versé et reste pleine, même en mode Invocatrice."
-
-#: src/ui/launcher.cpp
-msgid "Infinite Items"
-msgstr "Objets infinis"
-
-#: src/ui/launcher.cpp
-msgid "Items are not used up, and upgrading a weapon keeps its materials (the gold is still paid)."
-msgstr "Les objets ne sont pas consommés, et l'amélioration d'une arme conserve ses matériaux (l'or est quand même payé)."
-
-#: src/ui/launcher.cpp
-msgid "Frozen Time Limits"
-msgstr "Temps limite figé"
-
-#: src/ui/launcher.cpp
-msgid "A mission's time limit does not count down."
-msgstr "Le temps limite d'une mission ne s'écoule pas."
-
-#: src/ui/launcher.cpp
-msgid "Final Song Prompts"
-msgstr "Repères de la chanson finale"
-
-#: src/ui/launcher.cpp
-msgid "Branch D's final song draws each note down to a line, on the note's own time. Any of the song's buttons still counts."
-msgstr "Dans la chanson finale de la branche D, appuyez quand chaque note atteint la ligne. Toutes les touches de la chanson fonctionnent."
-
-#: src/ui/launcher.cpp
-msgid "Final Song Auto-Play"
-msgstr "Chant final automatique"
-
-#: src/ui/launcher.cpp
-msgid "Branch D's final song presses every note for you, on its time."
-msgstr "Le chant final de la branche D joue chaque note à votre place, au bon moment."
-
-#: src/ui/launcher.cpp
 msgid "Check for Updates"
 msgstr "Recherche de mises à jour"
 
 #: src/ui/launcher.cpp
 msgid "Ask GitHub for a newer release when this opens; Update, at the bottom, installs it."
 msgstr "Demande à GitHub s'il existe une version plus récente à l'ouverture du lanceur ; « Mise à jour », en bas, l'installe."
+
+#: src/ui/launcher.cpp
+msgid "Overlay"
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "How the Home overlay opens. Auto uses PS + × while Steam is running, and the PS button otherwise."
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "How the Home overlay opens. Auto uses PS + X while Steam is running, and the PS button otherwise."
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "Disabled"
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "PS + ×"
+msgstr ""
+
+#: src/ui/launcher.cpp
+msgid "PS + X"
+msgstr ""
 
 #: src/ui/launcher.cpp
 msgid "6 GB / Low RAM Mode"
@@ -2560,6 +2949,14 @@ msgid "Russian translation (off)"
 msgstr "Traduction russe (désactivée)"
 
 #: src/ui/launcher.cpp
+msgid "Brazilian Portuguese translation"
+msgstr "Traduction en portugais du Brésil"
+
+#: src/ui/launcher.cpp
+msgid "Brazilian Portuguese translation (off)"
+msgstr "Traduction en portugais du Brésil (désactivée)"
+
+#: src/ui/launcher.cpp
 msgid "Turkish translation"
 msgstr "Traduction turque"
 
@@ -2891,14 +3288,6 @@ msgid "Press a controller button. Esc or right-click cancels."
 msgstr "Appuyez sur un bouton de la manette. Échap ou clic droit pour annuler."
 
 #: src/ui/launcher.cpp
-msgid "Select a game button, then press its replacement. The two bindings swap."
-msgstr "Sélectionnez une touche du jeu puis appuyez sur celle qui la remplacera. Les deux commandes seront échangées."
-
-#: src/ui/launcher.cpp
-msgid "Reset Controller"
-msgstr "Réinitialiser la manette"
-
-#: src/ui/launcher.cpp
 msgid "System driver"
 msgstr "Pilote du système"
 
@@ -3011,7 +3400,7 @@ msgctxt "heading"
 msgid "Update"
 msgstr "Mise à jour"
 
-#: src/ui/launcher.cpp
+#: src/ui/launcher.cpp src/ui/wizard.cpp
 msgid "Fan-made additions, installed beside your own game files."
 msgstr "Des ajouts créés par des fans, installés à côté de vos propres fichiers du jeu."
 
@@ -3064,18 +3453,6 @@ msgstr[1] "Vérification de {1} fichiers"
 #: src/ui/overlay.cpp
 msgid "Answered for you: {1}"
 msgstr "Répondu à votre place : {1}"
-
-#: src/ui/overlay.cpp
-msgid "No"
-msgstr "Non"
-
-#: src/ui/overlay.cpp
-msgid "Yes"
-msgstr "Oui"
-
-#: src/ui/overlay.cpp
-msgid "OK"
-msgstr "OK"
 
 #: src/ui/overlay.cpp
 msgid "NOW"
@@ -3348,10 +3725,6 @@ msgstr "CNN (E)"
 msgctxt "in-game"
 msgid "CNN (E)"
 msgstr "CNN (E)"
-
-#: src/ui/settings_menu.cpp
-msgid "Performance Overlay"
-msgstr "Indicateur de performances"
 
 #: src/ui/settings_menu.cpp
 msgctxt "in-game"
@@ -3746,10 +4119,6 @@ msgid "The buttons the game shows. Auto follows the pad you hold."
 msgstr "Les touches affichées par le jeu. Auto suit votre manette."
 
 #: src/ui/settings_menu.cpp
-msgid "Keyboard"
-msgstr "Clavier"
-
-#: src/ui/settings_menu.cpp
 msgctxt "in-game"
 msgid "Keyboard"
 msgstr "Clavier"
@@ -3771,10 +4140,6 @@ msgstr "L'ampleur de la rotation de la caméra à la souris."
 msgctxt "in-game"
 msgid "How far the mouse turns the camera."
 msgstr "L'ampleur de la rotation de la caméra à la souris."
-
-#: src/ui/settings_menu.cpp
-msgid "Renderer"
-msgstr "Moteur de rendu"
 
 #: src/ui/settings_menu.cpp
 msgctxt "in-game"
@@ -4466,6 +4831,14 @@ msgid "Story, mission text and menus"
 msgstr "Histoire, textes des missions et menus"
 
 #: src/ui/setup_shared.cpp
+msgid "Brazilian Portuguese Translation"
+msgstr "Traduction en portugais du Brésil"
+
+#: src/ui/setup_shared.cpp
+msgid "Use Add Files to install the Brazilian Portuguese translation archive (.zip)."
+msgstr "Utilisez Ajouter des fichiers pour installer la traduction en portugais du Brésil (.zip)."
+
+#: src/ui/setup_shared.cpp
 msgid "Canzah and Slow · prototype 0.707"
 msgstr "Canzah et Slow · prototype 0.707"
 
@@ -4670,10 +5043,6 @@ msgstr "Le paquet de mise à jour, UP0082-BLUS31197_00-DOD3PATCH0000000 (.pkg)."
 #: src/ui/wizard.cpp
 msgid "The DLC packages (.pkg) you own. No licence files are needed."
 msgstr "Les paquets DLC (.pkg) que vous possédez. Aucun fichier de licence n'est nécessaire."
-
-#: src/ui/wizard.cpp
-msgid "Fan-made additions: the Spanish, Russian or Turkish translation, the DLC Undub, any other mod package."
-msgstr "Des ajouts créés par des fans : la traduction espagnole, russe ou turque, le DLC Undub, tout autre paquet de mod."
 
 #: src/ui/wizard.cpp
 msgid "Keys"
@@ -5192,3 +5561,23 @@ msgstr "Le portage et votre jeu installé, en un seul dossier pour une PlayStati
 #~ msgstr "Console conserve la vitesse du stick quel que soit le nombre d'images par seconde."
 #~ msgid "Auto (80 ms)"
 #~ msgstr "Auto (80 ms)"
+#~ msgid "PS / Home opens and closes this overlay"
+#~ msgstr "PS / Début ouvre et ferme cet overlay"
+#~ msgid "Game button"
+#~ msgstr "Bouton du jeu"
+#~ msgid "Controller button"
+#~ msgstr "Bouton de la manette"
+#~ msgid "L1 / R1: switch tabs"
+#~ msgstr "L1 / R1: changer d'onglet"
+#~ msgid "Active controller"
+#~ msgstr "Manette active"
+#~ msgid "Press a controller button. Esc or Circle cancels."
+#~ msgstr "Appuyez sur un bouton de la manette. Échap ou Rond annule."
+#~ msgid "Bindings"
+#~ msgstr "Affectations"
+#~ msgid "PS / Home / Circle: close"
+#~ msgstr "PS / Accueil / Rond: fermer"
+#~ msgid "L1 / R1, Q / E: switch tabs"
+#~ msgstr "L1 / R1, Q / E: changer d'onglet"
+#~ msgid "Fan-made additions: the Spanish, Russian or Turkish translation, the DLC Undub, any other mod package."
+#~ msgstr "Des ajouts créés par des fans : la traduction espagnole, russe ou turque, le DLC Undub, tout autre paquet de mod."

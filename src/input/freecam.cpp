@@ -86,6 +86,7 @@
 #include "input/freecam.h"
 #include "input/kbm.h"
 #include "input/pad_map.h"
+#include "ui/home_overlay.h"
 #include "photomode/photomode.h"
 #include "ppu_vm_page.h"
 #include "rsx_host_mouse.h"
@@ -1017,7 +1018,7 @@ void dod3_freecam_pad_hle(ppu_context* ctx)
         hide |= kTriangle;   /* the photo mode's panel button, never the game's */
         if (dod3_photomode_panel_shown()) hide |= kPanelPad;   /* the panel's, with Player Control too */
     }
-    if (flying && dod3_freecam_has_input()) {
+    if (dod3_home_overlay_open() || (flying && dod3_freecam_has_input())) {
         /* nothing held and both sticks centred: no walk, no attack, no camera
          * turn, from a pad or from the keys */
         const int n = len - 1 < kPadLastNeutral ? len - 1 : kPadLastNeutral;
@@ -1081,6 +1082,7 @@ int dod3_freecam_fov_bits()
 }
 
 bool dod3_freecam_active() { return s_flying.load(std::memory_order_relaxed); }
+void dod3_freecam_request_toggle() { s_pad_toggle.store(dod3_now_us(), std::memory_order_relaxed); }
 
 bool dod3_freecam_has_input()
 {

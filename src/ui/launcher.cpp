@@ -207,6 +207,20 @@ void extra_rows(std::vector<Dod3RowSpec>& rows)
               .desc = TR_NOOP("Ask GitHub for a newer release when this opens; Update, at the bottom, installs it."),
               .choices = { { nullptr, TR_NOOP("On") }, { "0", TR_NOOP("Off") } } });
 #endif
+    {
+        const bool cross = ImGui::GetFont() && ImGui::GetFont()->IsGlyphInFont((ImWchar)0x00D7);
+        rows.push_back({ .key = "DOD3_OVERLAY",
+                         .label = TR_NOOP("Overlay"),
+                         .desc = cross
+                             ? TR_NOOP("How the Home overlay opens. Auto uses PS + × while Steam is running, and the PS button otherwise.")
+                             : TR_NOOP("How the Home overlay opens. Auto uses PS + X while Steam is running, and the PS button otherwise."),
+                         .choices = { { "0", TR_NOOP("Disabled") },
+                                      { "ps", "PS" },
+                                      { "ps_cross", cross ? TR_NOOP("PS + ×") : TR_NOOP("PS + X") },
+                                      { nullptr, TR_NOOP("Auto") } },
+                         .def = 3,
+                         .live = true });
+    }
     /* the Experimental tab: Mali / mobile Vulkan & upscaler compatibility toggles */
     rows.push_back(
         { .key = "DOD3_LOW_RAM",
@@ -361,7 +375,7 @@ const struct {
     { "DOD3_CAMERA_SPEED", kControls }, { "DOD3_LANGUAGE", kSystem }, { "DOD3_UI_LANGUAGE", kSystem },
     { "DOD3_SKIP_INTRO", kSystem }, { "DOD3_UNFOCUSED", kSystem },
     { "DOD3_TROPHY_POPUPS", kSystem }, { "DOD3_LAUNCHER", kSystem },
-    { "DOD3_UPDATE_CHECK", kSystem },
+    { "DOD3_UPDATE_CHECK", kSystem }, { "DOD3_OVERLAY", kSystem },
     { "DOD3_CHEAT_HEALTH", kCheats }, { "DOD3_CHEAT_INTONER", kCheats }, { "DOD3_CHEAT_ITEMS", kCheats },
     { "DOD3_CHEAT_TIME", kCheats }, { "DOD3_SONG_PROMPTS", kCheats }, { "DOD3_SONG_AUTOPLAY", kCheats },
     { "DOD3_LOW_RAM", kExperimental }, { "RSX_LOW_VRAM", kExperimental }, { "RSX_SNAP_INCR", kExperimental },
@@ -788,6 +802,9 @@ struct Launcher : Kit {
         if (!es.empty()) parts.push_back(all_on(es) ? tr("Spanish translation") : tr("Spanish translation (off)"));
         const std::vector<std::string> ru = installed_parts(kRussian, have);
         if (!ru.empty()) parts.push_back(all_on(ru) ? tr("Russian translation") : tr("Russian translation (off)"));
+        const auto portuguese = installed_parts(kPortuguese, have);
+        if (!portuguese.empty())
+            parts.push_back(all_on(portuguese) ? tr("Brazilian Portuguese translation") : tr("Brazilian Portuguese translation (off)"));
         const auto turkish = installed_parts(kTurkish, have);
         if (!turkish.empty())
             parts.push_back(all_on(turkish) ? tr("Turkish translation") : tr("Turkish translation (off)"));
@@ -1314,6 +1331,7 @@ struct Launcher : Kit {
         mod_card(kSpanish);
         mod_card(kRussian);
         mod_card(kTurkish);
+        mod_card(kPortuguese);
         mod_card(kUndub);
         for (const auto& m : have.mods)
             if (!known_mod(m.first)) other_mod_card(m.first, m.second);
@@ -1645,6 +1663,9 @@ struct Launcher : Kit {
             }
             if (c && !strcmp(c, v)) return (int)i;
             if (c && !strcmp(r.key, "RSX_SCALE") && atof(c) == atof(v)) return (int)i;
+            if (c && !strcmp(r.key, "DOD3_OVERLAY") && !strcmp(c, "ps_cross") &&
+                (!strcmp(v, "combo") || !strcmp(v, "ps_x") || !strcmp(v, "square") || !strcmp(v, "ps_square")))
+                return (int)i;
         }
         if (!v || !*v) return r.def;
         if (other) *other = v;
@@ -2443,6 +2464,8 @@ struct Launcher : Kit {
                 switch_mod(installed_parts(kSpanish, have), kSpanish.title, on);
             else if (what == "russian")
                 switch_mod(installed_parts(kRussian, have), kRussian.title, on);
+            else if (what == "portuguese")
+                switch_mod(installed_parts(kPortuguese, have), kPortuguese.title, on);
             else if (what == "turkish")
                 switch_mod(installed_parts(kTurkish, have), kTurkish.title, on);
             else if (!name.empty())
@@ -2450,12 +2473,12 @@ struct Launcher : Kit {
             fprintf(stderr, "[launcher] %s\n", toast.c_str());
             for (const auto& n : card_notes) fprintf(stderr, "[launcher] %s: %s\n", n.first.c_str(), n.second.c_str());
         }
-        if (const char* r = getenv("DOD3_LAUNCHER_REMOVE")) {   /* spanish | russian | turkish | undub | <id> */
+        if (const char* r = getenv("DOD3_LAUNCHER_REMOVE")) {   /* spanish | russian | turkish | portuguese | undub | <id> */
             panel = Panel::Mods;
             const std::string name = name_of(r);
-            if (!strcmp(r, "undub") || !strcmp(r, "spanish") || !strcmp(r, "russian") || !strcmp(r, "turkish")) {
+            if (!strcmp(r, "undub") || !strcmp(r, "spanish") || !strcmp(r, "russian") || !strcmp(r, "turkish") || !strcmp(r, "portuguese")) {
                 const ModGroup& g = !strcmp(r, "undub") ? kUndub : !strcmp(r, "russian") ? kRussian
-                                    : !strcmp(r, "turkish") ? kTurkish : kSpanish;
+                                    : !strcmp(r, "turkish") ? kTurkish : !strcmp(r, "portuguese") ? kPortuguese : kSpanish;
                 start_remove(installed_parts(g, have), g.title);
             } else if (!name.empty()) {
                 start_remove({ r }, name);

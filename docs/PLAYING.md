@@ -336,7 +336,7 @@ Once the game is installed, it opens on a launcher, over the game's own key
 art (from your copy of the game):
 
 - Play (Enter, or the pad's confirm button, starts it straight away)
-- Mods: the Spanish, Russian and Turkish translations, the DLC Undub and other mod packages
+- Mods: the Spanish, Russian, Turkish and Brazilian Portuguese translations, the DLC Undub and other mod packages
   you add, what of them is installed, a switch to turn one off and on
   again, Remove, and Add Files / Add Folder for more (see Mods below)
 - DLC: which of the 20 packs are installed, and Add DLC Packages
@@ -854,6 +854,14 @@ Switch, the PlayStation 5 and Android have it on). All its keys and
 settings are in dod3.ini and in docs/FREECAM.md (in the project's
 repository).
 
+The Home overlay opens with the controller's PS / Guide button, or with the
+Home key (not Shift+Tab, which Steam uses). It fills the window. The game
+pauses while it is open. L1 and R1 change its tabs. Circle / B, Esc, Home,
+PS / Guide, or Resume / Close Overlay close it. The overlay shows the
+clock, controller and battery, FPS, achievements,
+live cheats, controller remapping, and quick actions. Display and graphics
+settings stay in the game's own Settings menus.
+
 F6 is the photo mode: the same camera with a panel for the look of the
 picture (depth of field, bloom, colour, presets), Zero's pose and face,
 framing guides and a logo of your own. Tab shows and hides the panel; F6
@@ -885,6 +893,10 @@ packages (.pkg) and .zip archives of game assets directly. Unpack archives
 that contain packages first. The launcher keeps backups of update files
 that a mod replaces.
 
+- Brazilian Portuguese translation by Arekushi and Yokoverso PT-BR: use **Add Files**
+  to select the base game translation ZIP. Keep PT-BR or Yokoverso in the filename
+  so the installer can identify it. The launcher includes Brazilian Portuguese
+  independently of the game translation.
 - Turkish translation by AshesBeneath: unpack the outer DOD3-TR.zip,
   then add DOD3-TR-BASE.zip and DOD3-TR-DLC.zip separately. For .pkg
   versions, keep a separate TR or Turkish token in each filename. If an older version listed

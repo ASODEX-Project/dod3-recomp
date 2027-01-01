@@ -72,6 +72,7 @@
  *                     neither the focus nor the system's keyboard.
  */
 #include "input/pad_map.h"
+#include <SDL3/SDL.h>
 #include <algorithm>
 #include <mutex>
 #include <stdint.h>
@@ -85,6 +86,7 @@
 #include "input/kbm.h"
 #include "input/menu_mouse.h"
 #include "photomode/photomode.h"
+#include "ui/home_overlay.h"
 #include "rsx_host_mouse.h"
 #include "ui/warmup_bar.h"
 #include "util.h"
@@ -573,7 +575,7 @@ int host_input(void*, int focused, CellPadHostInput* out)
         s_front = true;
         note_stale();
     }
-    if (dod3_freecam_has_input()) {   /* the free camera's keys and wheel: none reach the game */
+    if (dod3_home_overlay_open() || dod3_freecam_has_input()) {   /* overlay or free camera: none reach the game */
 #ifdef __ANDROID__
         /* The on-screen pad is a pad, not keys: the photo mode's panel and the
          * free camera read it from the game's pad data (input/freecam.cpp,
@@ -664,8 +666,21 @@ void dod3_kbm_install()
 #ifndef __ANDROID__
     cellPad_set_remap([](uint32_t, int kind, uint16_t* bits, uint8_t* l, uint8_t* r) {
         const auto* map = dod3pad::profile(kind);
-        if (!map) return 0;
-        map->apply(*bits, *l, *r);
+        const int dup = dod3pad::touch_dup(kind);
+        bool touched = false;
+        if (dup >= 0) {
+            int n = 0;
+            SDL_JoystickID* ids = SDL_GetGamepads(&n);
+            if (ids && n > 0) {
+                SDL_Gamepad* g = SDL_GetGamepadFromID(ids[0]);
+                if (!g) g = SDL_OpenGamepad(ids[0]);
+                touched = g && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_TOUCHPAD);
+            }
+            SDL_free(ids);
+            if (touched) *bits |= (uint16_t)(1u << dup);
+        }
+        if (!map && !touched) return 0;
+        if (map) map->apply(*bits, *l, *r);
         return 1;
     });
 #endif
