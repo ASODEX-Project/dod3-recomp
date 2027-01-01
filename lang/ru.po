@@ -2415,7 +2415,7 @@ msgstr "Нажимайте кнопки на геймпаде, чтобы про
 
 #: src/ui/home_overlay.cpp
 msgid "Ow! That hurts!"
-msgstr "Ай! Больно!"
+msgstr "Ай, мне больно!"
 
 #: src/ui/home_overlay.cpp
 msgid "purrr"
@@ -2423,27 +2423,27 @@ msgstr "мррр"
 
 #: src/ui/home_overlay.cpp
 msgid "Hey, gentle!"
-msgstr "Эй, полегче!"
+msgstr "Эй, полегче со мной!"
 
 #: src/ui/home_overlay.cpp
 msgid "That tickles!"
-msgstr "Щекотно!"
+msgstr "Мне щекотно!"
 
 #: src/ui/home_overlay.cpp
 msgid "Easy there!"
-msgstr "Аккуратнее!"
+msgstr "Аккуратнее со мной!"
 
 #: src/ui/home_overlay.cpp
 msgid "mmm"
-msgstr "ммм"
+msgstr "ммм, мне приятно"
 
 #: src/ui/home_overlay.cpp
 msgid "more pets"
-msgstr "еще гладь"
+msgstr "еще погладь меня"
 
 #: src/ui/home_overlay.cpp
 msgid "happy pad"
-msgstr "довольный геймпад"
+msgstr "мне хорошо"
 
 #: src/ui/home_overlay.cpp
 msgid "Touchpad"

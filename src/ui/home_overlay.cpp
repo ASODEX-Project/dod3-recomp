@@ -104,6 +104,7 @@ std::atomic<bool> g_open{ false };
 bool g_guide_prev = false;
 bool g_combo_prev = false;
 bool g_home_prev = false;
+bool g_overlay_key_prev = false;
 bool g_esc_prev = false;
 bool g_circle_prev = false;
 uint64_t g_toggle_lock_us = 0;
@@ -276,10 +277,48 @@ bool overlay_cross_glyph()
     return font && font->IsGlyphInFont((ImWchar)0x00D7);
 }
 
+bool key_named(const char* name);
+const char* overlay_key_name();
+
 const char* overlay_close_hint()
 {
-    if (!overlay_combo_active()) return tr("PS / Home / Esc: close");
-    return overlay_cross_glyph() ? tr("PS + × / Esc: close") : tr("PS + X / Esc: close");
+    static char hint[96];
+    const char* base = !overlay_combo_active() ? tr("PS / Home / Esc: close")
+                       : overlay_cross_glyph() ? tr("PS + × / Esc: close")
+                                               : tr("PS + X / Esc: close");
+    if (dod3_kbm_present())
+        std::snprintf(hint, sizeof hint, "%s / %s", overlay_key_name(), base);
+    else
+        std::snprintf(hint, sizeof hint, "%s", base);
+    return hint;
+}
+
+const char* overlay_key_name()
+{
+    const char* e = getenv("DOD3_OVERLAY_KEY");
+    return (e && *e) ? e : "Shift+F1";
+}
+
+bool overlay_key_held()
+{
+    const char* spec = overlay_key_name();
+    char part[32];
+    int n = 0;
+    bool any = false;
+    for (const char* p = spec;; p++) {
+        if (*p && *p != '+') {
+            if (n < 31) part[n++] = *p;
+            continue;
+        }
+        part[n] = 0;
+        if (n) {
+            any = true;
+            if (!key_named(part)) return false;
+        }
+        n = 0;
+        if (!*p) break;
+    }
+    return any;
 }
 
 bool key_named(const char* name)
@@ -291,6 +330,9 @@ bool key_named(const char* name)
 #ifdef _WIN32
     if (!strcmp(name, "Home")) return (GetAsyncKeyState(VK_HOME) & 0x8000) != 0;
     if (!strcmp(name, "Esc")) return (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+    if (!strcmp(name, "Shift")) return (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+    if (name[0] == 'F' && name[1] >= '1' && name[1] <= '9' && name[2] == 0)
+        return (GetAsyncKeyState(VK_F1 + name[1] - '1') & 0x8000) != 0;
 #endif
     return false;
 }
@@ -1335,7 +1377,17 @@ void draw_cheats(const Fonts& fonts, float s)
         ImGui::PushID(i);
         if (i == 0) take_focus(kCheats);
         if (ImGui::Checkbox(tr(kCheatLabels[i]), &on)) apply_cheat(i, on);
-        focus_ring();
+        {
+            const bool focused = ImGui::IsItemFocused();
+            if (focused || ImGui::IsItemHovered()) {
+                const ImVec2 a = ImGui::GetItemRectMin() - ImVec2(px(14), px(4));
+                const ImVec2 b = ImGui::GetItemRectMax() + ImVec2(px(14), px(4));
+                ImDrawList* cdl = ImGui::GetWindowDrawList();
+                const float pill = (b.y - a.y) * 0.5f;
+                if (focused) cdl->AddRectFilled(a, b, kCrimsonFill, pill);
+                cdl->AddRect(a, b, focused ? kCrimson : IM_COL32(255, 255, 255, 80), pill, 0, focused ? 2.4f : 1.2f);
+            }
+        }
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.68f, 0.66f, 0.72f, 1));
         ImGui::TextWrapped("%s", tr(kCheatDescs[i]));
         ImGui::PopStyleColor();
@@ -2616,50 +2668,9 @@ void fill_top_led_band(const std::vector<uint8_t>& rgba, int w, int h, std::vect
             }
         }
     }
-    /* Keep the curved end caps, including the inward arms. A short cap cut those
-     * arms with a hard vertical edge. The inner ends are faded later instead. */
-    const int cap = std::max(y1 - y0 + 28, (x1 - x0) / 4);
-    for (int y = 0; y < h; y++) {
-        for (int x = 0; x < w; x++) {
-            const size_t i = (size_t)y * w + x;
-            if (exterior[i] || cavity[i]) continue;
-            if (x > x0 + cap && x < x1 - cap) continue;
-            fill[i] = 1;
-        }
-    }
-    /* The dilated wall closes gaps, but it also grows the fill past the stroke.
-     * Drop anything the original outline leaves outside. */
-    std::vector<uint8_t> raw((size_t)w * h, 0);
-    for (int i = 0; i < w * h; i++)
-        if (layer_lit(rgba, i)) raw[(size_t)i] = 1;
-    std::vector<uint8_t> outside((size_t)w * h, 0);
-    stack.clear();
-    auto push_out = [&](int x, int y) {
-        if (x < 0 || y < 0 || x >= w || y >= h) return;
-        const size_t i = (size_t)y * w + x;
-        if (outside[i] || raw[i]) return;
-        outside[i] = 1;
-        stack.push_back((int)i);
-    };
-    for (int x = 0; x < w; x++) {
-        push_out(x, 0);
-        push_out(x, h - 1);
-    }
-    for (int y = 0; y < h; y++) {
-        push_out(0, y);
-        push_out(w - 1, y);
-    }
-    while (!stack.empty()) {
-        const int i = stack.back();
-        stack.pop_back();
-        push_out(i % w + 1, i / w);
-        push_out(i % w - 1, i / w);
-        push_out(i % w, i / w + 1);
-        push_out(i % w, i / w - 1);
-    }
-    for (int i = 0; i < w * h; i++)
-        if (outside[(size_t)i]) fill[(size_t)i] = 0;
-    /* Light belongs inside the lower slot corners, not on the outline stroke. */
+    /* Thin strip in the groove between the slot's two outline curves, only at
+     * the lower left and lower right corners. Not the slot interior, and not
+     * the outline strokes themselves. */
     int sx0 = w, sy0 = h, sx1 = -1, sy1 = -1;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
@@ -2671,25 +2682,18 @@ void fill_top_led_band(const std::vector<uint8_t>& rgba, int w, int h, std::vect
         }
     }
     fill.assign((size_t)w * h, 0);
-    if (sx1 > sx0 && sy1 > sy0) {
-        const int midy = (sy0 + sy1) / 2;
-        const int cap = std::max(28, (sx1 - sx0) / 6);
-        const int inset = 4;
-        for (int y = midy; y <= sy1; y++) {
-            for (int x = sx0; x <= sx1; x++) {
-                const size_t i = (size_t)y * w + x;
-                if (!cavity[i] || layer_lit(rgba, (int)i)) continue;
-                if (x > sx0 + cap && x < sx1 - cap) continue;
-                bool near_stroke = false;
-                for (int dy = -inset; dy <= inset && !near_stroke; dy++) {
-                    for (int dx = -inset; dx <= inset; dx++) {
-                        const int nx = x + dx, ny = y + dy;
-                        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-                        if (layer_lit(rgba, ny * w + nx)) near_stroke = true;
-                    }
-                }
-                if (!near_stroke) fill[i] = 1;
-            }
+    if (sx1 <= sx0 || sy1 <= sy0) return;
+    std::vector<uint8_t> grown = cavity;
+    dilate_mask(grown, w, h, std::max(8, (sy1 - sy0) / 8));
+    const int midy = sy0 + (sy1 - sy0) * 2 / 5;
+    const int cap = std::max(36, (sx1 - sx0) / 5);
+    for (int y = midy; y <= std::min(h - 1, sy1 + 16); y++) {
+        for (int x = std::max(0, sx0 - 18); x <= std::min(w - 1, sx1 + 18); x++) {
+            const size_t i = (size_t)y * w + x;
+            if (!grown[i] || cavity[i] || exterior[i] || layer_lit(rgba, (int)i)) continue;
+            const bool left = x <= sx0 + cap;
+            const bool right = x >= sx1 - cap;
+            if (left || right) fill[i] = 1;
         }
     }
 }
@@ -3902,7 +3906,7 @@ void upload_pad_family(int family)
 }
 
 constexpr uint32_t kMaskCacheFormat = 1;
-constexpr uint32_t kMaskAlgoVersion = 3;
+constexpr uint32_t kMaskAlgoVersion = 4;
 
 uint64_t fnv1a(uint64_t h, const void* data, size_t n)
 {
@@ -4541,45 +4545,45 @@ void draw_light_pill(ImDrawList* dl, float cx, float y, float pill_w, float pill
     if (!g_edit) {
         const char* on = tr("Custom lightbar on");
         const ImVec2 ts = ImGui::CalcTextSize(on);
-        dl->AddText(ImVec2(cx - ts.x * 0.5f, y + (pill_h - ts.y) * 0.5f), IM_COL32(236, 236, 240, 255), on);
+        const float bw = ts.x + px(16);
+        const float bh = ts.y + px(6);
+        const ImVec2 sa(cx - bw * 0.5f, y + (pill_h - bh) * 0.5f);
+        const ImVec2 sb(sa.x + bw, sa.y + bh);
+        dl->AddRectFilled(sa, sb, IM_COL32(18, 16, 22, 110), bh * 0.5f);
+        dl->AddRect(sa, sb, IM_COL32(255, 255, 255, 36), bh * 0.5f, 0, 1.0f);
+        dl->AddText(ImVec2(cx - ts.x * 0.5f, sa.y + (bh - ts.y) * 0.5f), IM_COL32(236, 236, 240, 200), on);
         return;
     }
+    const float rad = std::clamp(px(11.0f), px(9.0f), px(15.0f));
+    const float gap = rad * 3.0f;
+    const float row_y = y + px(8) + rad;
     const char* labels[3] = { tr("Normal"), tr("Low HP"), tr("Intoner") };
     const LightRgb cols[3] = { g_lb_static, g_lb_low, g_lb_intoner };
     const bool circles_on = inside && g_lb_on;
-    float chip_w[3];
-    float chips_w = 0.0f;
-    for (int i = 0; i < 3; i++) {
-        chip_w[i] = ImGui::CalcTextSize(labels[i]).x + px(28);
-        chips_w += chip_w[i];
-    }
-    const float chip_gap = px(14);
-    chips_w += chip_gap * 2.0f;
-    float chip_x = cx - chips_w * 0.5f;
-    const float chip_h = px(26);
-    const float row_y = y + px(6);
     if (!circles_on) {
         ImGui::BeginDisabled();
         ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
     }
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, chip_h * 0.5f);
     for (int i = 0; i < 3; i++) {
-        ImGui::SetCursorScreenPos(ImVec2(chip_x, row_y));
+        const ImVec2 at(cx + (float)(i - 1) * gap, row_y);
+        ImGui::SetCursorScreenPos(ImVec2(at.x - rad, at.y - rad));
         ImGui::PushID(700 + i);
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(cols[i].r / 255.0f, cols[i].g / 255.0f, cols[i].b / 255.0f, circles_on ? 0.92f : 0.35f));
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.96f, 0.95f, 0.94f, 1));
-        const bool pressed = ImGui::Button(labels[i], ImVec2(chip_w[i], chip_h));
-        ImGui::PopStyleColor(2);
+        const bool pressed = ImGui::InvisibleButton("##lbdot", ImVec2(rad * 2.0f, rad * 2.0f));
         g_lb_circle_id[i] = ImGui::GetItemID();
-        if (ImGui::IsItemFocused()) {
-            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-            dl->AddRect(a - ImVec2(2, 2), b + ImVec2(2, 2), kCrimson, chip_h * 0.5f + 2.0f, 0, 2.0f);
+        const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+        const bool focused = ImGui::IsItemFocused();
+        const int dim = circles_on ? 255 : 90;
+        dl->AddCircleFilled(at, rad, IM_COL32(cols[i].r, cols[i].g, cols[i].b, dim), 24);
+        dl->AddCircle(at, rad, IM_COL32(255, 255, 255, hovered || focused ? 230 : 140), 24, 1.6f);
+        if (focused) dl->AddCircle(at, rad + px(3), kCrimson, 24, 2.2f);
+        if (hovered && circles_on && !ImGui::IsPopupOpen("##lb_picker")) ImGui::SetTooltip("%s", labels[i]);
+        if (focused && !hovered && !ImGui::IsPopupOpen("##lb_picker")) {
+            const ImVec2 ts = ImGui::CalcTextSize(labels[i]);
+            dl->AddText(ImVec2(at.x - ts.x * 0.5f, at.y - rad - ts.y - px(3)), IM_COL32(255, 236, 238, 255), labels[i]);
         }
         if (pressed && circles_on) open_light_picker(i);
         ImGui::PopID();
-        chip_x += chip_w[i] + chip_gap;
     }
-    ImGui::PopStyleVar();
     if (!circles_on) {
         ImGui::PopItemFlag();
         ImGui::EndDisabled();
@@ -4934,12 +4938,17 @@ void intercept_center_escape()
     const ImGuiID focus = ImGui::GetFocusID();
     /* Previous-frame focus misses the first press, and ImGui can already have
      * moved Right on its own. Check the live focus as well so Left is not lost. */
-    const ImGuiID src = center_escape_source(focus) ? focus : g_center_focus_prev;
-    if (!center_escape_source(src)) return;
+    const bool on_circle = focus == g_lb_circle_id[0] || focus == g_lb_circle_id[1] || focus == g_lb_circle_id[2] ||
+                           g_center_focus_prev == g_lb_circle_id[0] || g_center_focus_prev == g_lb_circle_id[1] ||
+                           g_center_focus_prev == g_lb_circle_id[2];
+    const ImGuiID src = (center_escape_source(focus) || focus == g_lb_circle_id[1]) ? focus : g_center_focus_prev;
+    if (!center_escape_source(src) && src != g_lb_circle_id[1] && !on_circle) return;
     const bool left = nav_left_pressed();
     const bool right = nav_right_pressed();
     ImGuiID dest = 0;
-    if (left && (src == g_lb_check_id || src == g_touch_btn_id || src == g_reset_btn_id || src == g_lb_circle_id[0]))
+    if (src == g_lb_circle_id[1] && left) dest = g_lb_circle_id[0];
+    else if (src == g_lb_circle_id[1] && right) dest = g_lb_circle_id[2];
+    else if (left && (src == g_lb_check_id || src == g_touch_btn_id || src == g_reset_btn_id || src == g_lb_circle_id[0]))
         dest = g_chip_left_bottom;
     else if (right && (src == g_lb_check_id || src == g_touch_btn_id || src == g_reset_btn_id || src == g_lb_circle_id[2]))
         dest = g_chip_right_bottom;
@@ -4947,7 +4956,8 @@ void intercept_center_escape()
     /* Cancel before widgets run so ImGui nav cannot swallow D-pad Left while
      * D-pad Right still lands on the opposite column. */
     ImGui::NavMoveRequestCancel();
-    ImGui::SetFocusID(dest, g_chip_window);
+    ImGuiWindow* dest_window = (dest == g_lb_circle_id[0] || dest == g_lb_circle_id[2]) ? ImGui::GetCurrentWindow() : g_chip_window;
+    ImGui::SetFocusID(dest, dest_window);
 }
 
 void draw_controller(const Fonts& fonts, float s)
@@ -4962,6 +4972,7 @@ void draw_controller(const Fonts& fonts, float s)
         g_capture = -1;
     }
     const bool inside = g_nav == kNavGamepadActive;
+    ImGui::Dummy(ImVec2(0, px(16)));
     ImGui::AlignTextToFramePadding();
     ImGui::Text("%s: %s    %s", tr("Gamepad"), family_name(g_family),
                 chosen ? tr("Chosen in settings") : tr("Auto-detected"));
@@ -5014,12 +5025,14 @@ void draw_controller(const Fonts& fonts, float s)
     if (!inside) ImGui::BeginDisabled();
     const float inset = px(14);
     const float avail = ImGui::GetContentRegionAvail().x;
-    const float col_w = std::clamp(avail * 0.24f, px(168.0f), px(280.0f));
-    const float mid_w = std::max(px(220.0f), avail - col_w * 2.0f);
+    const bool view_only = !g_edit;
+    float col_w = view_only ? 0.0f : std::clamp(avail * 0.24f, px(168.0f), px(280.0f));
+    float mid_w = std::max(px(220.0f), avail - col_w * 2.0f);
     const float body_h = ImGui::GetContentRegionAvail().y;
     const float spacing = ImGui::GetStyle().ItemSpacing.y;
     const float frame_h = ImGui::GetFrameHeight();
-    float shoulder_h = std::clamp(body_h * 0.28f, px(88.0f), px(168.0f)) + px(10);
+    float shoulder_h = view_only ? 0.0f : std::clamp(body_h * 0.28f, px(88.0f), px(168.0f)) + px(28);
+    if (!view_only) ImGui::Dummy(ImVec2(0, px(14)));
     load_lightbar();
     const bool show_touch = inside && (g_family == 3 || g_family == 4);
     const bool show_reset = inside && g_edit;
@@ -5100,7 +5113,7 @@ void draw_controller(const Fonts& fonts, float s)
     static const int kRight[] = { 9, 11, 12, 13, 14, 15, 2, 3 };
     bool hot[16] = {};
     auto chips = [&](const int* ids, int n, float x, bool right_col) {
-        const float gap = 4.0f;
+        const float gap = 10.0f;
             const float pad_y = px(5);
             const float h = (dia_h - pad_y * 2.0f - px(gap) * (n - 1)) / n;
         const float chip_w = std::max(px(72.0f), col_w - inset - px(22));
@@ -5122,7 +5135,7 @@ void draw_controller(const Fonts& fonts, float s)
             if (lit) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.35f, 0.40f, 1));
             if (live_pill) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.12f, 0.16f, 0.85f));
             if (inside && g_edit && i == 0 && id == kLeft[0]) take_focus(kController);
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, h * 0.5f);
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, std::min(chip_w, h) * 0.5f);
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(8), px(4)));
             if (!g_edit) ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
             if (ImGui::Button(label, ImVec2(chip_w, h)) && inside && g_edit) {
@@ -5146,24 +5159,27 @@ void draw_controller(const Fonts& fonts, float s)
             ImGui::PopID();
         }
     };
-    chips(kLeft, 8, area.x, false);
-    chips(kRight, 8, area.x + avail, true);
+    if (!view_only) {
+        chips(kLeft, 8, area.x, false);
+        chips(kRight, 8, area.x + avail, true);
+    }
     ImGui::SetCursorScreenPos(after_dia);
     ImGui::Dummy(ImVec2(avail, stack_h));
 
-    {
+    if (!view_only) {
         const float* tuv = g_top_uv[g_family];
         const float cu = std::max(0.01f, tuv[2] - tuv[0]);
         const float cv = std::max(0.01f, tuv[3] - tuv[1]);
         float twid = img_size.x * 0.62f, thgt = shoulder_h;
         if (g_pad_top[g_family].w > 0 && g_pad_top[g_family].h > 0) {
             thgt = twid * (cv * (float)g_pad_top[g_family].h) / (cu * (float)g_pad_top[g_family].w);
-            if (thgt > shoulder_h) {
-                thgt = shoulder_h;
+            const float top_room = std::max(px(40.0f), shoulder_h - px(22));
+            if (thgt > top_room) {
+                thgt = top_room;
                 twid = thgt * (cu * (float)g_pad_top[g_family].w) / (cv * (float)g_pad_top[g_family].h);
             }
         }
-        const ImVec2 top0(img_min.x + (img_size.x - twid) * 0.5f, shoulder_o.y + px(8) + (shoulder_h - thgt) * 0.5f);
+        const ImVec2 top0(img_min.x + (img_size.x - twid) * 0.5f, shoulder_o.y + px(18) + (shoulder_h - thgt) * 0.5f);
         const ImVec2 top1 = top0 + ImVec2(twid, thgt);
         const ImVec2 uv0(tuv[0], tuv[1]), uv1(tuv[2], tuv[3]);
         if (g_top_body[g_family].tex)
@@ -5309,12 +5325,17 @@ void draw_controller(const Fonts& fonts, float s)
         }
         const char* bubble = nullptr;
         ImU32 edge = kCrimson;
-        if (click) {
-            static const char* const kOw[] = { "Ow! That hurts!", "Hey, gentle!", "That tickles!", "Easy there!" };
-            bubble = tr(kOw[(dod3_now_us() / 700000) % 4]);
-        } else if (dod3_now_us() < purr_until) {
-            static const char* const kPurr[] = { "purrr", "mmm", "more pets", "happy pad" };
-            bubble = tr(kPurr[(dod3_now_us() / 800000) % 4]);
+        static bool click_prev = false, hold_prev = false;
+        static int tap_pick = 0, hold_pick = 0;
+        static const char* const kOw[] = { "Ow! That hurts!", "Hey, gentle!", "That tickles!", "Easy there!" };
+        static const char* const kPurr[] = { "purrr", "mmm", "more pets", "happy pad" };
+        if (click && !click_prev) tap_pick = (int)(dod3_now_us() % 4);
+        if (!click && dod3_now_us() < purr_until && !hold_prev) hold_pick = (int)((dod3_now_us() / 3) % 4);
+        click_prev = click;
+        hold_prev = !click && dod3_now_us() < purr_until;
+        if (click) bubble = tr(kOw[tap_pick]);
+        else if (dod3_now_us() < purr_until) {
+            bubble = tr(kPurr[hold_pick]);
             edge = IM_COL32(232, 168, 96, 255);
         }
         if (bubble) {
@@ -5375,9 +5396,8 @@ void draw_controller(const Fonts& fonts, float s)
         if (y + stack_draw > content_bottom) y = content_bottom - stack_draw;
         if (y < area.y) y = area.y;
         if (show_light) {
-            const float need = ImGui::CalcTextSize(tr("Normal")).x + ImGui::CalcTextSize(tr("Low HP")).x +
-                               ImGui::CalcTextSize(tr("Intoner")).x + px(28) * 3.0f + px(14) * 2.0f + px(24);
-            const float pill_w = std::min(mid_w - px(12), std::max(px(280.0f), need));
+            const char* touch_label = tr("Touchpad");
+            const float pill_w = std::min(mid_w - px(12), std::max(px(240.0f), ImGui::CalcTextSize(touch_label).x + px(120)));
             draw_light_pill(dl, cx, y, pill_w, pill_h, s, inside);
             y += pill_h + stack_gap;
         }
@@ -5578,6 +5598,9 @@ void dod3_home_overlay_poll()
             toggle();
         }
         if (home && !g_home_prev) toggle();
+        const bool overlay_key = overlay_key_held();
+        if (overlay_key && !g_overlay_key_prev) toggle();
+        g_overlay_key_prev = overlay_key;
     }
     g_guide_prev = guide;
     g_combo_prev = combo;
@@ -5824,7 +5847,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     ImGui::PushFont(fonts.regular, px(15));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(36), px(10)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(36), px(2)));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(px(12), px(8)));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(px(12), px(10)));
     ImGui::PushStyleVar(ImGuiStyleVar_TabRounding, px(11));
@@ -5872,7 +5895,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
     ImGui::TextColored(ImVec4(0.62f, 0.60f, 0.66f, 1), "%s", close_hint);
     ImGui::PopFont();
 
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - px(6));
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + px(8));
     ImGui::PushFont(fonts.semibold, px(17));
     const char* tabs[kTabs] = { tr("Status"), tr("Achievements"), tr("Cheats"), tr("Controller"), tr("Quick Actions") };
     const float footer = px(28);
@@ -6032,10 +6055,11 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
                          ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav);
         ImGui::End();
         ImGui::PopStyleColor();
-        const ImVec2 box(px(420), px(168));
+        const ImVec2 box(px(400), px(124));
         ImGui::SetNextWindowPos(ImVec2((W - box.x) * 0.5f, (H - box.y) * 0.5f), ImGuiCond_Always);
         ImGui::SetNextWindowSize(box, ImGuiCond_Always);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, px(12));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, px(18));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, px(20));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, px(1.5f));
         ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.07f, 0.07f, 0.09f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.87f, 0.19f, 0.24f, 1.0f));
@@ -6048,7 +6072,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
         ImGui::SetCursorPosX((box.x - ImGui::CalcTextSize(ask).x) * 0.5f);
         ImGui::TextUnformatted(ask);
         ImGui::PopFont();
-        ImGui::Dummy(ImVec2(0, px(18)));
+        ImGui::Dummy(ImVec2(0, px(8)));
         const float bw = px(140);
         ImGui::SetCursorPosX((box.x - bw * 2.0f - px(16)) * 0.5f);
         ImGui::PushFont(fonts.semibold, px(16));
@@ -6076,7 +6100,7 @@ void dod3_home_overlay_draw(const Fonts& fonts, float W, float H, int api)
         ImGui::PopFont();
         ImGui::End();
         ImGui::PopStyleColor(3);
-        ImGui::PopStyleVar(2);
+        ImGui::PopStyleVar(3);
     }
     ImGui::PopStyleColor(12);
     ImGui::PopStyleVar(9);
