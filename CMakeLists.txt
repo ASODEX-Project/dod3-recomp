@@ -1369,6 +1369,9 @@ if(WIN32)
         user32
         gdi32
         winmm
+        ole32
+        oleaut32
+        wbemuuid
     )
     # dxgi.dll and d3d12.dll load on the first call, not at process start. A
     # Vulkan run then maps Windows' dxgi.dll by its path (src/os/win32/dxgi_pin.h)

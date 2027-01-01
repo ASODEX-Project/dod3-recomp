@@ -12,6 +12,7 @@
 #endif
 #include <windows.h>
 #include <tlhelp32.h>
+#include <wbemidl.h>
 #elif defined(__APPLE__)
 #include "rsx_metal_backend.h"
 #else
@@ -998,6 +999,61 @@ int windows_cpu_temp()
             if (close) close(query);
         }
     }
+    /* WMI thermal zones. MSAcpi reports tenths of a Kelvin. */
+    HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    const bool uninit = SUCCEEDED(hr);
+    IWbemLocator* loc = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_WbemLocator, nullptr, CLSCTX_INPROC_SERVER, IID_IWbemLocator, (void**)&loc)) && loc) {
+        const wchar_t* spaces[] = { L"ROOT\\WMI", L"ROOT\\CIMV2" };
+        const wchar_t* queries[] = {
+            L"SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature",
+            L"SELECT Temperature FROM Win32_PerfFormattedData_Counters_ThermalZoneInformation",
+        };
+        for (int q = 0; q < 2; q++) {
+            IWbemServices* svc = nullptr;
+            BSTR space = SysAllocString(spaces[q]);
+            if (FAILED(loc->ConnectServer(space, nullptr, nullptr, nullptr, 0, nullptr, nullptr, &svc)) || !svc) {
+                SysFreeString(space);
+                continue;
+            }
+            SysFreeString(space);
+            CoSetProxyBlanket(svc, RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, nullptr, RPC_C_AUTHN_LEVEL_CALL,
+                              RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE);
+            IEnumWbemClassObject* en = nullptr;
+            BSTR lang = SysAllocString(L"WQL");
+            BSTR query = SysAllocString(queries[q]);
+            if (SUCCEEDED(svc->ExecQuery(lang, query, WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY, nullptr, &en)) && en) {
+                IWbemClassObject* obj = nullptr;
+                ULONG got = 0;
+                if (en->Next(2000, 1, &obj, &got) == S_OK && obj) {
+                    VARIANT v;
+                    VariantInit(&v);
+                    const wchar_t* field = q == 0 ? L"CurrentTemperature" : L"Temperature";
+                    if (SUCCEEDED(obj->Get(field, 0, &v, nullptr, nullptr))) {
+                        int raw = v.vt == VT_I4 ? v.lVal : v.vt == VT_UI4 ? (int)v.ulVal : 0;
+                        int c = q == 0 ? raw / 10 - 273 : raw;
+                        if (c > 200) c -= 273;
+                        VariantClear(&v);
+                        obj->Release();
+                        en->Release();
+                        svc->Release();
+                        loc->Release();
+                        if (uninit) CoUninitialize();
+                        if (c > 0 && c < 125) return c;
+                        continue;
+                    }
+                    VariantClear(&v);
+                    obj->Release();
+                }
+                en->Release();
+            }
+            SysFreeString(lang);
+            SysFreeString(query);
+            svc->Release();
+        }
+        loc->Release();
+    }
+    if (uninit) CoUninitialize();
     return -1;
 }
 
