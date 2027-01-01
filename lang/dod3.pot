@@ -2344,6 +2344,14 @@ msgid "Custom lightbar"
 msgstr ""
 
 #: src/ui/home_overlay.cpp
+msgid "Resistance"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
+msgid "Vibration"
+msgstr ""
+
+#: src/ui/home_overlay.cpp
 msgid "In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"
 msgstr ""
 

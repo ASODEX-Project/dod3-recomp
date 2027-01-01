@@ -4347,6 +4347,73 @@ void format_rgb(const LightRgb& c, char* buf, size_t n)
     snprintf(buf, n, "%d,%d,%d", c.r, c.g, c.b);
 }
 
+int g_trig_mode[2] = { 0, 0 };
+bool g_trig_loaded = false;
+int g_trig_sent[2] = { -1, -1 };
+
+int parse_trig_mode(const char* text)
+{
+    if (!text || !*text || !strcmp(text, "off") || !strcmp(text, "0")) return 0;
+    if (!strcmp(text, "resist") || !strcmp(text, "resistance") || !strcmp(text, "1")) return 1;
+    if (!strcmp(text, "vibrate") || !strcmp(text, "vibration") || !strcmp(text, "2")) return 2;
+    return 0;
+}
+
+const char* trig_mode_key(int mode)
+{
+    return mode == 1 ? "resist" : mode == 2 ? "vibrate" : "off";
+}
+
+void load_triggers()
+{
+    if (g_trig_loaded) return;
+    g_trig_loaded = true;
+    g_trig_mode[0] = parse_trig_mode(getenv("DOD3_TRIGGERS_L"));
+    g_trig_mode[1] = parse_trig_mode(getenv("DOD3_TRIGGERS_R"));
+}
+
+void pack_trigger_effect(uint8_t* effect, int mode)
+{
+    std::memset(effect, 0, 11);
+    if (mode <= 0) {
+        effect[0] = 0x05;
+        return;
+    }
+    const int start = mode == 1 ? 2 : 0;
+    const int strength = mode == 1 ? 6 : 4;
+    uint16_t active = 0;
+    uint32_t packed = 0;
+    for (int zone = start; zone < 10; zone++) {
+        active = (uint16_t)(active | (1u << zone));
+        packed |= (uint32_t)((strength - 1) & 7) << (3 * zone);
+    }
+    effect[0] = mode == 1 ? 0x21 : 0x26;
+    effect[1] = (uint8_t)(active & 0xff);
+    effect[2] = (uint8_t)(active >> 8);
+    effect[3] = (uint8_t)(packed & 0xff);
+    effect[4] = (uint8_t)((packed >> 8) & 0xff);
+    effect[5] = (uint8_t)((packed >> 16) & 0xff);
+    effect[6] = (uint8_t)((packed >> 24) & 0xff);
+    if (mode == 2) effect[9] = 18;
+}
+
+void apply_trigger_effects()
+{
+    load_triggers();
+    SDL_Gamepad* g = pad0();
+    if (!g || SDL_GetGamepadType(g) != SDL_GAMEPAD_TYPE_PS5) return;
+    if (g_trig_sent[0] == g_trig_mode[0] && g_trig_sent[1] == g_trig_mode[1]) return;
+    uint8_t effect[47] = {};
+    /* DualSense flag0: bit 2 right trigger, bit 3 left trigger. */
+    effect[0] = 0x04 | 0x08;
+    pack_trigger_effect(effect + 10, g_trig_mode[1]);
+    pack_trigger_effect(effect + 21, g_trig_mode[0]);
+    if (SDL_SendGamepadEffect(g, effect, (int)sizeof effect)) {
+        g_trig_sent[0] = g_trig_mode[0];
+        g_trig_sent[1] = g_trig_mode[1];
+    }
+}
+
 void load_lightbar()
 {
     if (g_lb_loaded) return;
@@ -5154,6 +5221,37 @@ void draw_controller(const Fonts& fonts, float s)
             if (lit) ImGui::PopStyleColor();
             ImGui::PopStyleVar(2);
             if (inside && g_edit) focus_ring();
+            if (g_edit && g_family == 4 && (id == 8 || id == 9)) {
+                load_triggers();
+                const int side = id == 8 ? 0 : 1;
+                float amount = 0.0f;
+                if (SDL_Gamepad* gp = pad0())
+                    amount = std::clamp(SDL_GetGamepadAxis(gp, side ? SDL_GAMEPAD_AXIS_RIGHT_TRIGGER : SDL_GAMEPAD_AXIS_LEFT_TRIGGER) / 32767.0f, 0.0f, 1.0f);
+                const float bar_w = px(8);
+                const float bar_x = right_col ? pos.x - bar_w - px(4) : pos.x + chip_w + px(4);
+                const ImVec2 ba(bar_x, pos.y + px(4));
+                const ImVec2 bb(bar_x + bar_w, pos.y + h - px(4));
+                dl->AddRectFilled(ba, bb, IM_COL32(255, 255, 255, 28), bar_w * 0.5f);
+                const float fill_top = bb.y - (bb.y - ba.y) * amount;
+                dl->AddRectFilled(ImVec2(ba.x, fill_top), bb, IM_COL32(222, 48, 62, 220), bar_w * 0.5f);
+                const char* modes[] = { tr("Off"), tr("Resistance"), tr("Vibration") };
+                ImGui::SetCursorScreenPos(ImVec2(right_col ? bar_x - px(118) : bb.x + px(4), pos.y));
+                ImGui::SetNextItemWidth(px(112));
+                ImGui::PushID(900 + side);
+                if (ImGui::BeginCombo("##trig", modes[g_trig_mode[side]])) {
+                    for (int m = 0; m < 3; m++) {
+                        if (ImGui::Selectable(modes[m], g_trig_mode[side] == m)) {
+                            g_trig_mode[side] = m;
+                            const char* key = side ? "DOD3_TRIGGERS_R" : "DOD3_TRIGGERS_L";
+                            dod3_setenv(key, trig_mode_key(m), 1);
+                            persist_ini(key, m ? trig_mode_key(m) : nullptr);
+                            g_trig_sent[side] = -1;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::PopID();
+            }
             hot[id] = inside && (ImGui::IsItemHovered() || (g_edit && ImGui::IsItemFocused()) || g_capture == id ||
                                  (!g_edit && live.down[id]));
             ImGui::PopID();
@@ -5582,6 +5680,7 @@ float dod3_home_overlay_list_scroll()
 void dod3_home_overlay_poll()
 {
     lightbar_tick();
+    apply_trigger_effects();
     const bool guide = guide_held();
     const bool south = south_held();
     const bool combo = guide && south;

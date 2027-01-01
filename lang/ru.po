@@ -2358,6 +2358,14 @@ msgid "Custom lightbar"
 msgstr "Свой цвет подсветки"
 
 #: src/ui/home_overlay.cpp
+msgid "Resistance"
+msgstr "Сопротивление"
+
+#: src/ui/home_overlay.cpp
+msgid "Vibration"
+msgstr "Отдача"
+
+#: src/ui/home_overlay.cpp
 msgid "In play: Intoner Mode > low health > normal color; off leaves the controller LED as is"
 msgstr "В игре: режим Интонера важнее низкого HP, низкий HP важнее обычного цвета. Если выключено, индикатор геймпада остается как есть"
 
